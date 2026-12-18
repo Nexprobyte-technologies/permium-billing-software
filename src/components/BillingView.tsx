@@ -1,0 +1,845 @@
+import { useState } from 'react';
+import {
+  Barcode,
+  Check,
+  Package,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import {
+  computeInvoiceTotals,
+  formatDisplayDate,
+  formatINR,
+  getBillModeLabel,
+  GST_RATES,
+  INVOICE_TYPES,
+  isNonGstType,
+  PAYMENT_METHODS,
+  todayIso,
+  toGstVariant,
+  toNonGstVariant,
+} from '../lib/billing';
+import type {
+  BusinessWorkspace,
+  Invoice,
+  InvoiceLine,
+  PaymentMethod,
+  RoleName,
+  TaxMode,
+} from '../types';
+
+interface BillingViewProps {
+  workspace: BusinessWorkspace;
+  activeRole: RoleName;
+  onUpdateWorkspace: (biz: BusinessWorkspace) => void;
+  onPreviewInvoice: (inv: Invoice) => void;
+  notify: (msg: string) => void;
+}
+
+export default function BillingView({
+  workspace,
+  activeRole,
+  onUpdateWorkspace,
+  onPreviewInvoice,
+  notify,
+}: BillingViewProps) {
+  const { profile, products, customers, invoices, heldBills } = workspace;
+  const canCreateBills = profile.rolePermissions?.[activeRole]?.createBills ?? true;
+
+  const [docType, setDocType] = useState<string>(
+    profile.taxMode === 'NON-GST' ? 'Non-GST Invoice' : 'GST Tax Invoice'
+  );
+  const [customerId, setCustomerId] = useState<number>(0);
+  const [lines, setLines] = useState<InvoiceLine[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [quickCmd, setQuickCmd] = useState('');
+  const [interState, setInterState] = useState(false);
+  const [taxInclusive, setTaxInclusive] = useState(false);
+  const [invDiscPct, setInvDiscPct] = useState(0);
+  const [invDiscAmt, setInvDiscAmt] = useState(0);
+  const [method, setMethod] = useState<PaymentMethod>('UPI');
+  const [paidInput, setPaidInput] = useState('');
+  const [dueDate, setDueDate] = useState(todayIso(-14));
+  const [notes, setNotes] = useState('');
+  const [bannerNote, setBannerNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const selectedCustomer = customers.find((c) => c.id === customerId);
+  const isNonGst = isNonGstType(docType);
+  const totals = computeInvoiceTotals(lines, products, {
+    inter: interState,
+    inclusive: taxInclusive,
+    invDiscPct,
+    invDiscAmt,
+    isNonGst,
+  });
+  const paidAmount = paidInput === '' ? totals.total : Math.max(0, Number(paidInput) || 0);
+
+  const searchMatches = searchTerm.trim()
+    ? products
+        .filter((p) =>
+          `${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(searchTerm.trim().toLowerCase())
+        )
+        .slice(0, 6)
+    : [];
+
+  const addProductLine = (prod: (typeof products)[number], qty = 1) => {
+    setLines((prev) => {
+      const existing = prev.find((l) => l.pid === prod.id);
+      if (existing) {
+        return prev.map((l) => (l.pid === prod.id ? { ...l, qty: l.qty + qty } : l));
+      }
+      return [...prev, { pid: prod.id, qty, rate: prod.sell, disc: 0, gst: prod.gst }];
+    });
+    setSearchTerm('');
+  };
+
+  const handleToggleBillMode = (mode: TaxMode) => {
+    setDocType((curr) => (mode === 'GST' ? toGstVariant(curr) : toNonGstVariant(curr)));
+    setBannerNote(
+      mode === 'NON-GST'
+        ? 'Non-GST mode active: tax is forced to 0 for every line.'
+        : 'GST mode active: tax is calculated from each item GST rate.'
+    );
+  };
+
+  const handleScanOrAdd = () => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return;
+    const exact = products.find(
+      (p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q
+    );
+    if (exact) {
+      addProductLine(exact, 1);
+      notify(`Scanned: ${exact.name} added`);
+      return;
+    }
+    if (searchMatches[0]) {
+      addProductLine(searchMatches[0], 1);
+      return;
+    }
+    setBannerNote('No product found for that barcode or SKU.');
+  };
+
+  const handleQuickCommandAdd = () => {
+    const cmd = quickCmd.trim();
+    if (!cmd) return;
+    const parts = cmd
+      .split(/,| and /i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const addedLabels: string[] = [];
+
+    parts.forEach((part) => {
+      const qtyMatch = part.match(/(\d+)\s*(?:x\s*)?(.*)/i);
+      const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1]) || 1) : 1;
+      const phrase = (qtyMatch ? qtyMatch[2] : part).replace(/^add\s+/i, '').trim().toLowerCase();
+      if (!phrase) return;
+      const found = products.find(
+        (p) =>
+          p.name.toLowerCase().includes(phrase) ||
+          phrase.split(/\s+/).some((w) => w.length > 2 && p.name.toLowerCase().includes(w))
+      );
+      if (found) {
+        addProductLine(found, qty);
+        addedLabels.push(`${qty} x ${found.name}`);
+      }
+    });
+
+    if (addedLabels.length > 0) {
+      setBannerNote(`Quick entry added: ${addedLabels.join(', ')}`);
+      setQuickCmd('');
+    } else {
+      setBannerNote('No matching items found. Try: "Add 2 Rice and 1 USB cable".');
+    }
+  };
+
+  const handleSaveDocument = async () => {
+    if (!canCreateBills) {
+      notify(`Role ${activeRole} does not have permission to create bills.`);
+      return;
+    }
+    if (lines.length === 0) {
+      setBannerNote('Add at least one item before saving.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (docType.includes('Quotation')) {
+        const res = await api.createQuotation(profile.id, {
+          type: docType,
+          customerId,
+          lines,
+          inter: interState,
+          inclusive: taxInclusive,
+          invDiscPct,
+          invDiscAmt,
+        });
+        onUpdateWorkspace(res.business);
+        setLines([]);
+        setBannerNote('');
+        notify(`Quotation ${res.quote.no} saved (stock unchanged).`);
+        return;
+      }
+
+      const custName = selectedCustomer ? selectedCustomer.name : 'Walk-in Customer';
+      const duplicate = invoices.find(
+        (inv) =>
+          inv.customer === custName && inv.total === totals.total && inv.date === todayIso(0)
+      );
+
+      const res = await api.createInvoice(profile.id, {
+        type: docType,
+        customerId,
+        lines,
+        inter: interState,
+        inclusive: taxInclusive,
+        invDiscPct,
+        invDiscAmt,
+        method,
+        paidAmount,
+        dueDate,
+        notes: notes.trim(),
+      });
+      onUpdateWorkspace(res.business);
+      setLines([]);
+      setPaidInput('');
+      setInvDiscPct(0);
+      setInvDiscAmt(0);
+      setNotes('');
+      setBannerNote(
+        duplicate
+          ? `Saved ${res.invoice.no}. Notice: similar bill (${duplicate.no}) exists today for this customer and amount.`
+          : ''
+      );
+      notify(`${res.invoice.no} saved · stock & payment ledger updated`);
+      onPreviewInvoice(res.invoice);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to save bill.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleHoldBill = async () => {
+    if (!canCreateBills) {
+      notify(`Role ${activeRole} does not have permission to create bills.`);
+      return;
+    }
+    if (lines.length === 0) {
+      setBannerNote('Nothing to hold — add items first.');
+      return;
+    }
+    try {
+      const res = await api.holdBill(profile.id, {
+        lines,
+        type: docType,
+        custId: customerId,
+        customer: selectedCustomer?.name || 'Walk-in Customer',
+      });
+      onUpdateWorkspace(res.business);
+      setLines([]);
+      notify('Bill held — resume anytime');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not hold bill.');
+    }
+  };
+
+  const handleResumeHeld = async (heldId: number) => {
+    const target = heldBills.find((h) => h.id === heldId);
+    if (!target) return;
+    setLines(target.lines);
+    setDocType(target.type);
+    setCustomerId(target.custId);
+    try {
+      const res = await api.deleteHeldBill(profile.id, heldId);
+      onUpdateWorkspace(res.business);
+      notify('Held bill resumed');
+    } catch {
+      notify('Held bill loaded');
+    }
+  };
+
+  return (
+    <div className="grid xl:grid-cols-3 gap-4 items-start">
+      <section className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Bill mode:
+          </span>
+          <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-slate-800 gap-1">
+            {(['GST', 'NON-GST'] as const).map((mode) => {
+              const active = getBillModeLabel(docType) === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleToggleBillMode(mode)}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
+          <span
+            className={`text-xs font-semibold ${
+              isNonGst ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-600 dark:text-sky-400'
+            }`}
+          >
+            {isNonGst ? 'Tax = 0 · No Tax Applicable' : 'GST applies · CGST/SGST or IGST'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {INVOICE_TYPES.map((typeName) => (
+            <button
+              key={typeName}
+              type="button"
+              onClick={() => setDocType(typeName)}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                docType === typeName
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              {typeName}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-3 mt-5">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              Customer
+            </label>
+            <select
+              value={customerId}
+              onChange={(e) => setCustomerId(Number(e.target.value))}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
+            >
+              <option value={0}>Walk-in Customer</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            {selectedCustomer && (
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Due {formatINR(selectedCustomer.due)} · Limit {formatINR(selectedCustomer.credit)} ·{' '}
+                {selectedCustomer.points} pts
+              </div>
+            )}
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              Search / barcode scan
+            </label>
+            <div className="flex gap-2">
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleScanOrAdd();
+                  }
+                }}
+                placeholder="Type product name, SKU, or scan barcode..."
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
+              />
+              <button
+                type="button"
+                onClick={handleScanOrAdd}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+              >
+                <Barcode size={15} />
+                <span>Add</span>
+              </button>
+            </div>
+
+            {searchMatches.length > 0 && (
+              <div className="mt-1.5 border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+                {searchMatches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => addProductLine(m, 1)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <span className="flex items-center gap-2 font-medium truncate">
+                      <Package size={13} className="text-slate-400 shrink-0" />
+                      <span className="truncate">{m.name}</span>
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                      {formatINR(m.sell)} · stock {m.stock}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex gap-2 mt-3">
+          <input
+            value={quickCmd}
+            onChange={(e) => setQuickCmd(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleQuickCommandAdd();
+              }
+            }}
+            placeholder='Quick command entry: e.g. "2 Coffee, 1 Rice"'
+            aria-label="Quick command entry"
+            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-blue-600"
+          />
+          <button
+            type="button"
+            onClick={handleQuickCommandAdd}
+            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+          >
+            Quick add
+          </button>
+        </div>
+
+        {bannerNote && (
+          <div className="mt-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-medium text-amber-800 dark:text-amber-200">
+            {bannerNote}
+          </div>
+        )}
+
+        <div className="overflow-x-auto scrollthin mt-4">
+          <table className="w-full text-xs border-collapse min-w-[600px]">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                <th className="text-left py-2 pr-2 font-semibold">Item</th>
+                <th className="text-right py-2 px-2 font-semibold">Qty</th>
+                <th className="text-right py-2 px-2 font-semibold">Rate ₹</th>
+                <th className="text-right py-2 px-2 font-semibold">Disc %</th>
+                {!isNonGst && <th className="text-right py-2 px-2 font-semibold">GST %</th>}
+                <th className="text-right py-2 px-2 font-semibold">Amount</th>
+                <th className="py-2 pl-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {totals.rows.map((row, idx) => (
+                <tr key={`${row.pid}-${idx}`} className="border-b border-slate-100 dark:border-slate-800">
+                  <td className="py-2 pr-2">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">{row.name}</div>
+                    {!isNonGst && row.hsn && (
+                      <div className="text-[11px] text-slate-500 font-mono">HSN {row.hsn}</div>
+                    )}
+                  </td>
+                  <td className="py-2 px-2 text-right">
+                    <input
+                      type="number"
+                      min={1}
+                      aria-label={`Quantity for ${row.name}`}
+                      value={row.qty}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx ? { ...l, qty: Math.max(1, Number(e.target.value) || 1) } : l
+                          )
+                        )
+                      }
+                      className="w-[70px] px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                    />
+                  </td>
+                  <td className="py-2 px-2 text-right">
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`Rate for ${row.name}`}
+                      value={row.rate}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx ? { ...l, rate: Math.max(0, Number(e.target.value) || 0) } : l
+                          )
+                        )
+                      }
+                      className="w-[90px] px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                    />
+                  </td>
+                  <td className="py-2 px-2 text-right">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      aria-label={`Discount percent for ${row.name}`}
+                      value={row.disc}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx
+                              ? { ...l, disc: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }
+                              : l
+                          )
+                        )
+                      }
+                      className="w-[68px] px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                    />
+                  </td>
+                  {!isNonGst && (
+                    <td className="py-2 px-2 text-right">
+                      <select
+                        aria-label={`GST rate for ${row.name}`}
+                        value={row.gst}
+                        onChange={(e) =>
+                          setLines((prev) =>
+                            prev.map((l, i) => (i === idx ? { ...l, gst: Number(e.target.value) } : l))
+                          )
+                        }
+                        className="w-[74px] px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
+                      >
+                        {GST_RATES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}%
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
+                  <td className="py-2 px-2 text-right font-mono tabular-nums font-semibold">
+                    {formatINR(row.amount)}
+                  </td>
+                  <td className="py-2 pl-2 text-right">
+                    <button
+                      type="button"
+                      aria-label={`Remove ${row.name}`}
+                      onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                      className="p-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {lines.length === 0 && (
+                <tr>
+                  <td colSpan={isNonGst ? 6 : 7} className="py-6 text-center text-slate-500">
+                    No items yet — search or scan a barcode above.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {products.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mt-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Quick add:
+            </span>
+            {products.slice(0, 6).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => addProductLine(p, 1)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Plus size={12} />
+                <span>{p.name.split(' ').slice(0, 3).join(' ')}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {heldBills.length > 0 && (
+          <div className="mt-4 p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Held bills
+            </div>
+            <div className="space-y-1.5">
+              {heldBills.map((hb) => (
+                <div key={hb.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span>
+                    {hb.type} · {hb.lines.length} item(s) · {hb.customer}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleResumeHeld(hb.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <PlayCircle size={13} />
+                    <span>Resume</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 xl:sticky xl:top-20">
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{docType}</h2>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Auto number on save · {formatDisplayDate(todayIso(0))}
+        </p>
+
+        {!isNonGst ? (
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <button
+              type="button"
+              onClick={() => setInterState(false)}
+              className={`py-1.5 px-2 rounded-lg border text-xs font-semibold ${
+                !interState
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-600 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              CGST + SGST
+            </button>
+            <button
+              type="button"
+              onClick={() => setInterState(true)}
+              className={`py-1.5 px-2 rounded-lg border text-xs font-semibold ${
+                interState
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-600 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              IGST (inter-state)
+            </button>
+            <button
+              type="button"
+              onClick={() => setTaxInclusive(false)}
+              className={`py-1.5 px-2 rounded-lg border text-xs font-semibold ${
+                !taxInclusive
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-600 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Tax exclusive
+            </button>
+            <button
+              type="button"
+              onClick={() => setTaxInclusive(true)}
+              className={`py-1.5 px-2 rounded-lg border text-xs font-semibold ${
+                taxInclusive
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-600 text-blue-700 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Tax inclusive
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            No Tax Applicable · GST, CGST, SGST, and IGST are all ₹0 on this bill.
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3 mt-4">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Invoice disc %
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={invDiscPct}
+              onChange={(e) => setInvDiscPct(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Invoice disc ₹
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={invDiscAmt}
+              onChange={(e) => setInvDiscAmt(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Payment method
+            </label>
+            <select
+              value={method}
+              onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Amount paid ₹
+            </label>
+            <input
+              type="number"
+              min={0}
+              placeholder={String(totals.total)}
+              value={paidInput}
+              onChange={(e) => setPaidInput(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Due date
+            </label>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Notes
+            </label>
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional note"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-1.5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-slate-500">Subtotal</span>
+            <span className="font-mono tabular-nums font-semibold">{formatINR(totals.gross)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Item discount</span>
+            <span className="font-mono tabular-nums font-semibold">- {formatINR(totals.itemDisc)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Invoice discount</span>
+            <span className="font-mono tabular-nums font-semibold">- {formatINR(totals.invDisc)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Taxable value</span>
+            <span className="font-mono tabular-nums font-semibold">{formatINR(totals.taxable)}</span>
+          </div>
+          {!isNonGst &&
+            (interState ? (
+              <div className="flex justify-between">
+                <span className="text-slate-500">IGST</span>
+                <span className="font-mono tabular-nums font-semibold">{formatINR(totals.igst)}</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">CGST</span>
+                  <span className="font-mono tabular-nums font-semibold">{formatINR(totals.cgst)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">SGST</span>
+                  <span className="font-mono tabular-nums font-semibold">{formatINR(totals.sgst)}</span>
+                </div>
+              </>
+            ))}
+          <div className="flex justify-between">
+            <span className="text-slate-500">GST total</span>
+            <span className="font-mono tabular-nums font-semibold">
+              {isNonGst ? '₹0 · Non-GST' : formatINR(totals.tax)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Round-off</span>
+            <span className="font-mono tabular-nums font-semibold">
+              {totals.roundOff >= 0 ? '+ ' : '- '}
+              {formatINR(Math.abs(totals.roundOff))}
+            </span>
+          </div>
+
+          <div className="flex justify-between items-baseline pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800">
+            <span className="font-bold text-sm">Grand total</span>
+            <span className="text-xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">
+              {formatINR(totals.total)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Due after payment</span>
+            <span
+              className={`font-mono tabular-nums font-semibold ${
+                totals.total - paidAmount > 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {formatINR(Math.max(0, totals.total - paidAmount))}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={saving || !canCreateBills}
+          onClick={handleSaveDocument}
+          className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
+        >
+          <Check size={16} />
+          <span>
+            {saving
+              ? 'Saving...'
+              : docType.includes('Quotation')
+              ? 'Save Quotation'
+              : 'Save & Generate Invoice'}
+          </span>
+        </button>
+
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <button
+            type="button"
+            disabled={!canCreateBills}
+            onClick={handleHoldBill}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+          >
+            <PauseCircle size={14} />
+            <span>Hold bill</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLines([]);
+              setPaidInput('');
+              setBannerNote('');
+              setNotes('');
+              notify('Bill cleared');
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X size={14} />
+            <span>Cancel bill</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-slate-500 mt-3 leading-relaxed">
+          Saving deducts stock (except quotations / proforma / orders), updates customer due, dashboard metrics,
+          payment ledger, and GST preparation.
+        </p>
+      </section>
+    </div>
+  );
+}
