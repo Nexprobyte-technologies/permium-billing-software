@@ -1,4 +1,3 @@
-import { allocateId } from './db.ts';
 import type {
   BusinessWorkspace,
   Invoice,
@@ -12,6 +11,12 @@ import type {
   RecurringRunLog,
   StoreData,
 } from './types.ts';
+
+function allocateId(store: StoreData): number {
+  const id = store.nextRecordId;
+  store.nextRecordId += 1;
+  return id;
+}
 
 export const NON_STOCK_DOC_TYPES = new Set([
   'Quotation / Estimate',

@@ -1,3 +1,4 @@
+import { handleLocalRequest } from './localBackend';
 import type {
   BusinessWorkspace,
   Invoice,
@@ -50,7 +51,30 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('x-workspace-role', inMemoryRole);
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const method = (init.method || 'GET').toUpperCase();
+  const parseBody = (): Record<string, unknown> => {
+    if (typeof init.body !== 'string' || !init.body) return {};
+    try {
+      return JSON.parse(init.body) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  };
+  const local = (): T =>
+    handleLocalRequest<T>(path, method, parseBody(), inMemoryToken, inMemoryRole);
+
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers });
+  } catch {
+    return local();
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    return local();
+  }
+
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const message = typeof data.error === 'string' ? data.error : `Request failed (${res.status})`;
