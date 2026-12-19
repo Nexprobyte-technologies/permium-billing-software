@@ -2,19 +2,20 @@ import { useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Barcode,
-  CalendarClock,
-  CreditCard,
+  Bot,
+  Check,
+  ChevronDown,
+  Globe,
   Landmark,
-  Moon,
   Package,
   ReceiptText,
   ShieldCheck,
   ShoppingCart,
-  Sun,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { LANDING_LANGUAGES } from '../lib/brand';
 import type { BusinessWorkspace, PublicUser, RoleName } from '../types';
 
 interface AuthScreenProps {
@@ -32,48 +33,423 @@ interface AuthScreenProps {
 const FEATURES = [
   {
     icon: ReceiptText,
-    name: 'GST & Non-GST Billing',
-    desc: 'Generate GST tax invoices, estimates, challans, credit/debit notes, and retail POS bills in seconds.',
-  },
-  {
-    icon: CalendarClock,
-    name: 'Automated Invoicing',
-    desc: 'Schedule recurring daily, weekly, monthly, quarterly, or yearly invoices with full execution logs.',
-  },
-  {
-    icon: CreditCard,
-    name: 'Payment Tracking',
-    desc: 'Track inbound collections, partial settlements, overdue receivables, and outbound supplier payments.',
+    key: 'f1',
+    name: 'Smart Billing',
+    desc: 'Create GST and non-GST bills in seconds.',
   },
   {
     icon: Landmark,
-    name: 'GSTR-1 & GSTR-3B Prep',
-    desc: 'Automatic CGST/SGST intra-state and IGST inter-state split with HSN summary tables.',
+    key: 'f2',
+    name: 'GST & Non-GST',
+    desc: 'GST and non-GST billing with correct tax split.',
   },
   {
     icon: Package,
-    name: 'Inventory & Stock Control',
-    desc: 'Track real-time stock quantities, reorder alerts, slow/dead stock, and purchase orders.',
+    key: 'f3',
+    name: 'Inventory',
+    desc: 'Track stock, low stock and reorder levels.',
+  },
+  {
+    icon: ShoppingCart,
+    key: 'f4',
+    name: 'POS',
+    desc: 'Fast counter billing for walk-in customers.',
+  },
+  {
+    icon: Bot,
+    key: 'f5',
+    name: 'AI Copilot',
+    desc: 'Answers from your sales, stock and customers.',
   },
   {
     icon: Barcode,
-    name: 'Barcode Labels & Sheets',
-    desc: 'Generate EAN-13 barcodes, print A4/A5/Thermal sheets, and scan products directly into bills.',
+    key: 'f6',
+    name: 'Barcode',
+    desc: 'Generate and print barcodes for every product.',
   },
   {
     icon: Users,
-    name: 'Customers CRM & Credit',
-    desc: 'Manage credit limits, outstanding dues, loyalty points, churn risk alerts, and WhatsApp reminders.',
+    key: 'f7',
+    name: 'Customers CRM',
+    desc: 'Customer details, dues and loyalty in one place.',
   },
   {
     icon: TrendingUp,
-    name: 'P&L, Expenses & Reports',
-    desc: 'Live gross/net profit, daily closing, expense tracking, and multi-business workspace isolation.',
+    key: 'f8',
+    name: 'Reports',
+    desc: 'Sales, profit, GST and expense reports.',
   },
 ];
 
-export default function AuthScreen({ dark, onToggleDark, onAuthenticated }: AuthScreenProps) {
+type LandingKey =
+  | 'hero1'
+  | 'hero2'
+  | 'features'
+  | 'f1'
+  | 'f2'
+  | 'f3'
+  | 'f4'
+  | 'f5'
+  | 'f6'
+  | 'f7'
+  | 'f8'
+  | 'secureLogin'
+  | 'createAccount'
+  | 'businessLogin'
+  | 'createYourAccount'
+  | 'login'
+  | 'signUp'
+  | 'email'
+  | 'password'
+  | 'loginTo';
+
+const TEXT: Record<string, Partial<Record<LandingKey, string>>> = {
+  English: {},
+  Tamil: {
+    hero1: 'ஒரே தளம்.',
+    hero2: 'முழுமையான வணிகக் கட்டுப்பாடு.',
+    features: 'அம்சங்கள்',
+    f1: 'ஸ்மார்ட் பில்லிங்',
+    f2: 'ஜிஎஸ்டி & நான்-ஜிஎஸ்டி',
+    f3: 'சரக்கு',
+    f4: 'பிஓஎஸ்',
+    f5: 'AI துணை',
+    f6: 'பார்கோட்',
+    f7: 'வாடிக்கையாளர் CRM',
+    f8: 'அறிக்கைகள்',
+    secureLogin: 'பாதுகாப்பான உள்நுழைவு',
+    createAccount: 'கணக்கை உருவாக்கு',
+    businessLogin: 'வணிக உள்நுழைவு',
+    createYourAccount: 'உங்கள் கணக்கை உருவாக்கவும்',
+    login: 'உள்நுழை',
+    signUp: 'பதிவு செய்ய',
+    email: 'மின்னஞ்சல் முகவரி',
+    password: 'கடவுச்சொல்',
+    loginTo: 'ShopiQ இல் உள்நுழைக',
+  },
+  Hindi: {
+    hero1: 'एक मंच।',
+    hero2: 'पूर्ण व्यवसाय नियंत्रण।',
+    features: 'विशेषताएँ',
+    f1: 'स्मार्ट बिलिंग',
+    f2: 'जीएसटी और नॉन-जीएसटी',
+    f3: 'इन्वेंटरी',
+    f4: 'पीओएस',
+    f5: 'एआई कोपायलट',
+    f6: 'बारकोड',
+    f7: 'ग्राहक CRM',
+    f8: 'रिपोर्ट',
+    secureLogin: 'सुरक्षित लॉगिन',
+    createAccount: 'खाता बनाएं',
+    businessLogin: 'व्यावसायिक लॉगिन',
+    createYourAccount: 'अपना खाता बनाएं',
+    login: 'लॉगिन',
+    signUp: 'साइन अप',
+    email: 'ईमेल पता',
+    password: 'पासवर्ड',
+    loginTo: 'ShopiQ में लॉगिन करें',
+  },
+  Telugu: {
+    hero1: 'ఒకే వేదిక.',
+    hero2: 'పూర్తి వ్యాపార నియంత్రణ.',
+    features: 'ఫీచర్లు',
+    f1: 'స్మార్ట్ బిల్లింగ్',
+    f2: 'GST & నాన్-GST',
+    f3: 'ఇన్వెంటరీ',
+    f4: 'POS',
+    f5: 'AI కోపైలట్',
+    f6: 'బార్‌కోడ్',
+    f7: 'కస్టమర్ CRM',
+    f8: 'నివేదికలు',
+    secureLogin: 'సురక్షిత లాగిన్',
+    createAccount: 'ఖాతా సృష్టించండి',
+    businessLogin: 'వ్యాపార లాగిన్',
+    createYourAccount: 'మీ ఖాతాను సృష్టించండి',
+    login: 'లాగిన్',
+    signUp: 'సైన్ అప్',
+    email: 'ఇమెయిల్ చిరునామా',
+    password: 'పాస్‌వర్డ్',
+    loginTo: 'ShopiQ కు లాగిన్ అవ్వండి',
+  },
+  Malayalam: {
+    hero1: 'ഒരു പ്ലാറ്റ്ഫോം.',
+    hero2: 'പൂർണ്ണ ബിസിനസ് നിയന്ത്രണം.',
+    features: 'സവിശേഷതകൾ',
+    f1: 'സ്മാർട്ട് ബില്ലിംഗ്',
+    f2: 'ജിഎസ്ടി & നോൺ-ജിഎസ്ടി',
+    f3: 'ഇൻവെന്ററി',
+    f4: 'പിഒഎസ്',
+    f5: 'എഐ കോപൈലറ്റ്',
+    f6: 'ബാർകോഡ്',
+    f7: 'കസ്റ്റമർ സിആർഎം',
+    f8: 'റിപ്പോർട്ടുകൾ',
+    secureLogin: 'സുരക്ഷിത ലോഗിൻ',
+    createAccount: 'അക്കൗണ്ട് സൃഷ്ടിക്കുക',
+    businessLogin: 'ബിസിനസ് ലോഗിൻ',
+    createYourAccount: 'നിങ്ങളുടെ അക്കൗണ്ട് സൃഷ്ടിക്കുക',
+    login: 'ലോഗിൻ',
+    signUp: 'സൈൻ അപ്പ്',
+    email: 'ഇമെയിൽ വിലാസം',
+    password: 'പാസ്‌വേഡ്',
+    loginTo: 'ShopiQ ലേക്ക് ലോഗിൻ ചെയ്യുക',
+  },
+  Kannada: {
+    hero1: 'ಒಂದೇ ವೇದಿಕೆ.',
+    hero2: 'ಸಂಪೂರ್ಣ ವ್ಯಾಪಾರ ನಿಯಂತ್ರಣ.',
+    features: 'ವೈಶಿಷ್ಟ್ಯಗಳು',
+    f1: 'ಸ್ಮಾರ್ಟ್ ಬಿಲ್ಲಿಂಗ್',
+    f2: 'ಜಿಎಸ್ಟಿ ಮತ್ತು ನಾನ್-ಜಿಎಸ್ಟಿ',
+    f3: 'ಇನ್ವೆಂಟರಿ',
+    f4: 'POS',
+    f5: 'AI ಕೋಪೈಲಟ್',
+    f6: 'ಬಾರ್‌ಕೋಡ್',
+    f7: 'ಗ್ರಾಹಕ CRM',
+    f8: 'ವರದಿಗಳು',
+    secureLogin: 'ಸುರಕ್ಷಿತ ಲಾಗಿನ್',
+    createAccount: 'ಖಾತೆ ರಚಿಸಿ',
+    businessLogin: 'ವ್ಯಾಪಾರ ಲಾಗಿನ್',
+    createYourAccount: 'ನಿಮ್ಮ ಖಾತೆ ರಚಿಸಿ',
+    login: 'ಲಾಗಿನ್',
+    signUp: 'ಸೈನ್ ಅಪ್',
+    email: 'ಇಮೇಲ್ ವಿಳಾಸ',
+    password: 'ಪಾಸ್‌ವರ್ಡ್',
+    loginTo: 'ShopiQ ಗೆ ಲಾಗಿನ್ ಆಗಿ',
+  },
+  Marathi: {
+    hero1: 'एकच व्यासपीठ.',
+    hero2: 'संपूर्ण व्यवसाय नियंत्रण.',
+    features: 'वैशिष्ट्ये',
+    f1: 'स्मार्ट बिलिंग',
+    f2: 'जीएसटी आणि नॉन-जीएसटी',
+    f3: 'इन्व्हेंटरी',
+    f4: 'पीओएस',
+    f5: 'एआय कोपायलट',
+    f6: 'बारकोड',
+    f7: 'ग्राहक CRM',
+    f8: 'अहवाल',
+    secureLogin: 'सुरक्षित लॉगिन',
+    createAccount: 'खाते तयार करा',
+    businessLogin: 'व्यावसायिक लॉगिन',
+    createYourAccount: 'तुमचे खाते तयार करा',
+    login: 'लॉगिन',
+    signUp: 'साइन अप',
+    email: 'ईमेल पत्ता',
+    password: 'पासवर्ड',
+    loginTo: 'ShopiQ मध्ये लॉगिन करा',
+  },
+  Bengali: {
+    hero1: 'এক প্ল্যাটফর্ম।',
+    hero2: 'সম্পূর্ণ ব্যবসা নিয়ন্ত্রণ।',
+    features: 'বৈশিষ্ট্য',
+    f1: 'স্মার্ট বিলিং',
+    f2: 'জিএসটি ও নন-জিএসটি',
+    f3: 'ইনভেন্টরি',
+    f4: 'পিওএস',
+    f5: 'এআই কোপাইলট',
+    f6: 'বারকোড',
+    f7: 'গ্রাহক CRM',
+    f8: 'রিপোর্ট',
+    secureLogin: 'নিরাপদ লগইন',
+    createAccount: 'অ্যাকাউন্ট তৈরি করুন',
+    businessLogin: 'ব্যবসায়িক লগইন',
+    createYourAccount: 'আপনার অ্যাকাউন্ট তৈরি করুন',
+    login: 'লগইন',
+    signUp: 'সাইন আপ',
+    email: 'ইমেইল ঠিকানা',
+    password: 'পাসওয়ার্ড',
+    loginTo: 'ShopiQ-এ লগইন করুন',
+  },
+  Gujarati: {
+    hero1: 'એક પ્લેટફોર્મ.',
+    hero2: 'સંપૂર્ણ વ્યવસાય નિયંત્રણ.',
+    features: 'વિશેષતાઓ',
+    f1: 'સ્માર્ટ બિલિંગ',
+    f2: 'જીએસટી અને નોન-જીએસટી',
+    f3: 'ઇન્વેન્ટરી',
+    f4: 'પીઓએસ',
+    f5: 'એઆઈ કોપાઇલટ',
+    f6: 'બારકોડ',
+    f7: 'ગ્રાહક CRM',
+    f8: 'રિપોર્ટ્સ',
+    secureLogin: 'સુરક્ષિત લોગિન',
+    createAccount: 'ખાતું બનાવો',
+    businessLogin: 'વ્યવસાય લોગિન',
+    createYourAccount: 'તમારું ખાતું બનાવો',
+    login: 'લોગિન',
+    signUp: 'સાઇન અપ',
+    email: 'ઇમેઇલ સરનામું',
+    password: 'પાસવર્ડ',
+    loginTo: 'ShopiQ માં લોગિન કરો',
+  },
+  Punjabi: {
+    hero1: 'ਇੱਕ ਪਲੇਟਫਾਰਮ।',
+    hero2: 'ਪੂਰਾ ਕਾਰੋਬਾਰ ਨਿਯੰਤਰਣ।',
+    features: 'ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ',
+    f1: 'ਸਮਾਰਟ ਬਿਲਿੰਗ',
+    f2: 'ਜੀਐਸਟੀ ਅਤੇ ਨਾਨ-ਜੀਐਸਟੀ',
+    f3: 'ਇਨਵੈਂਟਰੀ',
+    f4: 'ਪੀਓਐਸ',
+    f5: 'ਏਆਈ ਕੋਪਾਇਲਟ',
+    f6: 'ਬਾਰਕੋਡ',
+    f7: 'ਗਾਹਕ CRM',
+    f8: 'ਰਿਪੋਰਟਾਂ',
+    secureLogin: 'ਸੁਰੱਖਿਅਤ ਲੌਗਇਨ',
+    createAccount: 'ਖਾਤਾ ਬਣਾਓ',
+    businessLogin: 'ਕਾਰੋਬਾਰੀ ਲੌਗਇਨ',
+    createYourAccount: 'ਆਪਣਾ ਖਾਤਾ ਬਣਾਓ',
+    login: 'ਲੌਗਇਨ',
+    signUp: 'ਸਾਈਨ ਅੱਪ',
+    email: 'ਈਮੇਲ ਪਤਾ',
+    password: 'ਪਾਸਵਰਡ',
+    loginTo: 'ShopiQ ਵਿੱਚ ਲੌਗਇਨ ਕਰੋ',
+  },
+  Odia: {
+    hero1: 'ଏକ ପ୍ଲାଟଫର୍ମ।',
+    hero2: 'ସମ୍ପୂର୍ଣ୍ଣ ବ୍ୟବସାୟ ନିୟନ୍ତ୍ରଣ।',
+    features: 'ବୈଶିଷ୍ଟ୍ୟ',
+    f1: 'ସ୍ମାର୍ଟ ବିଲିଂ',
+    f2: 'ଜିଏସଟି ଏବଂ ନନ୍-ଜିଏସଟି',
+    f3: 'ଇନଭେଣ୍ଟୋରୀ',
+    f4: 'ପିଓଏସ୍',
+    f5: 'ଏଆଇ କୋପାଇଲଟ',
+    f6: 'ବାରକୋଡ',
+    f7: 'ଗ୍ରାହକ CRM',
+    f8: 'ରିପୋର୍ଟ',
+    secureLogin: 'ସୁରକ୍ଷିତ ଲଗଇନ',
+    createAccount: 'ଖାତା ସୃଷ୍ଟି କରନ୍ତୁ',
+    businessLogin: 'ବ୍ୟବସାୟ ଲଗଇନ',
+    createYourAccount: 'ଆପଣଙ୍କ ଖାତା ସୃଷ୍ଟି କରନ୍ତୁ',
+    login: 'ଲଗଇନ',
+    signUp: 'ସାଇନ୍ ଅପ୍',
+    email: 'ଇମେଲ୍ ଠିକଣା',
+    password: 'ପାସୱାର୍ଡ',
+    loginTo: 'ShopiQ ରେ ଲଗଇନ୍ କରନ୍ତୁ',
+  },
+  Assamese: {
+    hero1: 'এটা প্লেটফৰ্ম।',
+    hero2: 'সম্পূৰ্ণ ব্যৱসায় নিয়ন্ত্ৰণ।',
+    features: 'বৈশিষ্ট্য',
+    f1: 'স্মাৰ্ট বিলিং',
+    f2: 'জিএছটি আৰু নন-জিএছটি',
+    f3: 'ইনভেণ্টৰি',
+    f4: "পিঅ'এছ",
+    f5: "এআই ক'পাইলট",
+    f6: "বাৰক'ড",
+    f7: 'গ্ৰাহক CRM',
+    f8: 'ৰিপৰ্ট',
+    secureLogin: 'সুৰক্ষিত লগইন',
+    createAccount: 'একাউণ্ট তৈয়াৰ কৰক',
+    businessLogin: 'ব্যৱসায়িক লগইন',
+    createYourAccount: 'আপোনাৰ একাউণ্ট তৈয়াৰ কৰক',
+    login: 'লগইন',
+    signUp: 'ছাইন আপ',
+    email: 'ইমেইল ঠিকনা',
+    password: 'পাছৱৰ্ড',
+    loginTo: 'ShopiQ ত লগইন কৰক',
+  },
+  Urdu: {
+    hero1: 'ایک پلیٹ فارم۔',
+    hero2: 'مکمل کاروباری کنٹرول۔',
+    features: 'خصوصیات',
+    f1: 'اسمارٹ بلنگ',
+    f2: 'جی ایس ٹی اور نان جی ایس ٹی',
+    f3: 'انوینٹری',
+    f4: 'پی او ایس',
+    f5: 'اے آئی کوپائلٹ',
+    f6: 'بارکوڈ',
+    f7: 'کسٹمر CRM',
+    f8: 'رپورٹس',
+    secureLogin: 'محفوظ لاگ ان',
+    createAccount: 'اکاؤنٹ بنائیں',
+    businessLogin: 'کاروباری لاگ ان',
+    createYourAccount: 'اپنا اکاؤنٹ بنائیں',
+    login: 'لاگ ان',
+    signUp: 'سائن اپ',
+    email: 'ای میل پتہ',
+    password: 'پاس ورڈ',
+    loginTo: 'ShopiQ میں لاگ ان کریں',
+  },
+};
+
+const DEFAULT_TEXT: Record<LandingKey, string> = {
+  hero1: 'One Platform.',
+  hero2: 'Complete Business Control.',
+  features: 'Features',
+  f1: 'Smart Billing',
+  f2: 'GST & Non-GST',
+  f3: 'Inventory',
+  f4: 'POS',
+  f5: 'AI Copilot',
+  f6: 'Barcode',
+  f7: 'Customers CRM',
+  f8: 'Reports',
+  secureLogin: 'Secure Login',
+  createAccount: 'Create Account',
+  businessLogin: 'Business Login',
+  createYourAccount: 'Create your account',
+  login: 'Login',
+  signUp: 'Sign Up',
+  email: 'Email address',
+  password: 'Password',
+  loginTo: 'Login to ShopiQ',
+};
+
+function LanguageSelect({
+  lang,
+  onChange,
+}: {
+  lang: string;
+  onChange: (lang: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = LANDING_LANGUAGES.find((item) => item.code === lang) || LANDING_LANGUAGES[0];
+
+  return (
+    <div className="relative inline-block">
+      <button
+        type="button"
+        className="btn !py-2.5 flex items-center gap-1.5"
+        aria-label="Select language"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Globe size={16} />
+        <span>Language: {current.label}</span>
+        <ChevronDown size={15} />
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Language"
+          className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-48 max-h-64 overflow-y-auto scrollthin glass-strong p-1.5 z-40 text-left"
+        >
+          {LANDING_LANGUAGES.map((item) => (
+            <button
+              key={item.code}
+              type="button"
+              role="option"
+              aria-selected={item.code === lang}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+              style={item.code === lang ? { color: '#38BDF8' } : { color: 'var(--text)' }}
+              onClick={() => {
+                onChange(item.code);
+                setOpen(false);
+              }}
+            >
+              <span>{item.label}</span>
+              {item.code === lang && <Check size={15} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
   const [tab, setTab] = useState<'login' | 'signup'>('login');
+  const [lang, setLang] = useState('English');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -82,17 +458,20 @@ export default function AuthScreen({ dark, onToggleDark, onAuthenticated }: Auth
   const [confirm, setConfirm] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async (e: FormEvent) => {
-    e.preventDefault();
+  const t = (key: LandingKey) => TEXT[lang]?.[key] || DEFAULT_TEXT[key];
+
+  const handleLogin = async (e?: FormEvent) => {
+    e?.preventDefault();
     setError('');
-    if (!email.trim().includes('@')) {
-      setError('Enter a valid email address.');
+    if (!email.includes('@')) {
+      setError('Enter a valid email address');
       return;
     }
     if (password.length < 4) {
-      setError('Password must be at least 4 characters.');
+      setError('Password must be at least 4 characters');
       return;
     }
     setSubmitting(true);
@@ -106,336 +485,322 @@ export default function AuthScreen({ dark, onToggleDark, onAuthenticated }: Auth
         toast: `Signed in as ${res.user.name}`,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setError(err instanceof Error ? err.message : 'Invalid email or password');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSignup = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSignup = async (e?: FormEvent) => {
+    e?.preventDefault();
     setError('');
     if (!name.trim() || !businessName.trim() || !mobile.trim() || !email.trim() || !password || !confirm) {
-      setError('All fields are required.');
+      setError('All fields are required');
       return;
     }
-    if (!email.trim().includes('@')) {
-      setError('Enter a valid email address.');
+    if (!email.includes('@')) {
+      setError('Enter a valid email address');
       return;
     }
     if (password.length < 4) {
-      setError('Password must be at least 4 characters.');
+      setError('Password must be at least 4 characters');
       return;
     }
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError('Passwords do not match');
       return;
     }
     if (!acceptedTerms) {
-      setError('Please accept the Terms and Conditions.');
+      setError('Please accept the Terms and Conditions');
       return;
     }
     setSubmitting(true);
     try {
-      const res = await api.signup({
+      await api.signup({
         name: name.trim(),
         businessName: businessName.trim(),
         mobile: mobile.trim(),
         email: email.trim(),
         password,
       });
-      onAuthenticated({
-        token: res.token,
-        role: res.role,
-        user: res.user,
-        businesses: res.businesses,
-        toast: 'Account created successfully',
-      });
+      setError('');
+      setSuccess('Account created successfully');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create account.');
+      const message = err instanceof Error ? err.message : 'Unable to create account.';
+      setError(message);
+      if (message.toLowerCase().includes('exists')) {
+        setTab('login');
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl brand-grad text-white flex items-center justify-center font-bold text-lg">
-              PB
-            </div>
-            <div>
-              <div className="text-lg font-extrabold tracking-tight grad-text">Permium Billing Software</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                GST & Non-GST Invoicing, Automated Schedules & Payment Ledger
-              </div>
-            </div>
+    <div
+      className={dark ? 'app-dark' : 'app-light'}
+      style={{
+        minHeight: '100dvh',
+        background:
+          'radial-gradient(1000px 600px at 90% -10%,rgba(236,72,153,.32),transparent 55%),radial-gradient(800px 520px at -10% 100%,rgba(6,182,212,.32),transparent 55%),linear-gradient(150deg,var(--bg),var(--bg2))',
+        color: 'var(--text)',
+        paddingTop: 'var(--safe-area-inset-top)',
+      }}
+    >
+      <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
+        <header className="flex justify-center text-center rise">
+          <div className="text-[34px] sm:text-[42px] font-black leading-none">
+            Shop<span className="grad-text">iQ</span>
+          </div>
+        </header>
+
+        <h1 className="text-[clamp(30px,6vw,52px)] font-black leading-[1.05] tracking-tight mt-6 text-center">
+          {t('hero1')}
+          <br />
+          <span className="grad-text">{t('hero2')}</span>
+        </h1>
+
+        <div className="mt-5 text-center">
+          <LanguageSelect lang={lang} onChange={setLang} />
+        </div>
+
+        <section
+          className="glass p-6 sm:p-8 rise max-w-[520px] mx-auto mt-8"
+          style={{ animationDelay: '.08s' }}
+        >
+          <div className="flex items-center gap-2 font-black text-lg">
+            <ShieldCheck size={20} color="#38BDF8" />{' '}
+            {tab === 'login' ? t('secureLogin') : t('createAccount')}
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleDark}
-            aria-label="Switch colour theme"
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          <div
+            className="grid grid-cols-2 gap-2 mt-5 p-1.5 rounded-2xl"
+            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+            role="tablist"
+            aria-label="Login or sign up"
           >
-            {dark ? <Sun size={15} /> : <Moon size={15} />}
-            <span>{dark ? 'Light mode' : 'Dark mode'}</span>
-          </button>
-        </div>
-
-        <div className="mt-8 grid lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <ShieldCheck size={18} className="text-blue-600 dark:text-blue-400" />
-                <span>{tab === 'login' ? 'Secure Workspace Login' : 'Create Business Account'}</span>
-              </div>
-
-              <div
-                role="tablist"
-                aria-label="Login or sign up"
-                className="grid grid-cols-2 gap-1.5 mt-4 p-1 rounded-lg bg-slate-100 dark:bg-slate-800"
+            {(['login', 'signup'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={tab === item}
+                className="py-3 rounded-xl text-[14px] font-bold"
+                style={
+                  tab === item
+                    ? { background: 'linear-gradient(92deg,#2563EB,#7C3AED)', color: '#fff' }
+                    : { color: 'var(--muted)' }
+                }
+                onClick={() => {
+                  setTab(item);
+                  setError('');
+                }}
               >
-                {(['login', 'signup'] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === item}
-                    onClick={() => {
-                      setTab(item);
-                      setError('');
-                    }}
-                    className={`py-2 rounded-md text-sm font-semibold transition-colors ${
-                      tab === item
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {item === 'login' ? 'Login' : 'Sign Up'}
-                  </button>
-                ))}
+                {item === 'login' ? t('login') : t('signUp')}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="mt-5 rounded-2xl px-4 py-3 text-[13.5px] font-bold text-white"
+            style={{ background: 'linear-gradient(92deg,#2563EB,#7C3AED,#EC4899)' }}
+          >
+            {tab === 'login' ? t('businessLogin') : t('createYourAccount')}
+          </div>
+
+          {tab === 'login' && (
+            <form className="mt-6 space-y-4" onSubmit={handleLogin}>
+              <div>
+                <label className="lbl" htmlFor="email">
+                  {t('email')}
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  className="input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@yourbusiness.in"
+                />
               </div>
-
-              {tab === 'login' ? (
-                <form onSubmit={handleLogin} className="mt-5 space-y-4">
-                  <div>
-                    <label htmlFor="auth-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                      Email address
-                    </label>
-                    <input
-                      id="auth-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="owner@yourbusiness.in"
-                      className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="auth-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                      Password
-                    </label>
-                    <input
-                      id="auth-password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 4 characters"
-                      className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                      required
-                    />
-                  </div>
-
-                  {error && (
-                    <div role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                      {error}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
-                  >
-                    <span>{submitting ? 'Signing in...' : 'Login to Workspace'}</span>
-                    <ArrowRight size={16} />
-                  </button>
-
-                  <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-                    New business?{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab('signup');
-                        setError('');
-                      }}
-                      className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
-                    >
-                      Create an account
-                    </button>
-                  </p>
-                </form>
-              ) : (
-                <form onSubmit={handleSignup} className="mt-5 space-y-3.5">
-                  <div>
-                    <label htmlFor="su-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                      Full Name
-                    </label>
-                    <input
-                      id="su-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Rajesh Mehta"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                      required
-                    />
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="su-biz" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Business Name
-                      </label>
-                      <input
-                        id="su-biz"
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        placeholder="e.g. Mehta Traders"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="su-mobile" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Mobile Number
-                      </label>
-                      <input
-                        id="su-mobile"
-                        inputMode="tel"
-                        value={mobile}
-                        onChange={(e) => setMobile(e.target.value)}
-                        placeholder="98XXXXXXXX"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label htmlFor="su-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                      Email address
-                    </label>
-                    <input
-                      id="su-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="owner@yourbusiness.in"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                      required
-                    />
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="su-pass" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Password
-                      </label>
-                      <input
-                        id="su-pass"
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Min 4 characters"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="su-confirm" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                        Confirm Password
-                      </label>
-                      <input
-                        id="su-confirm"
-                        type="password"
-                        value={confirm}
-                        onChange={(e) => setConfirm(e.target.value)}
-                        placeholder="Re-enter password"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(e) => setAcceptedTerms(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded border-slate-300"
-                    />
-                    <span>I agree to the Terms and Conditions and workspace privacy rules.</span>
-                  </label>
-
-                  {error && (
-                    <div role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                      {error}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
-                  >
-                    <span>{submitting ? 'Creating Account...' : 'Create Account'}</span>
-                    <ArrowRight size={16} />
-                  </button>
-                </form>
+              <div>
+                <label className="lbl" htmlFor="pass">
+                  {t('password')}
+                </label>
+                <input
+                  id="pass"
+                  type="password"
+                  className="input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              {error && (
+                <div role="alert" className="text-sm font-semibold" style={{ color: '#F472B6' }}>
+                  {error}
+                </div>
               )}
-            </div>
-          </div>
+              <button
+                type="submit"
+                className="btn btn-grad w-full !py-3.5 !text-[15px]"
+                disabled={submitting}
+              >
+                {submitting ? 'Signing in...' : t('loginTo')} <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                className="btn w-full"
+                onClick={() => {
+                  setTab('signup');
+                  setError('');
+                }}
+              >
+                Don't have an account? {t('signUp')}
+              </button>
+            </form>
+          )}
 
-          <div className="lg:col-span-7 space-y-6">
-            <div>
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight grad-text">
-                One Billing Platform. Complete Business Control.
-              </h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-                Every business workspace starts completely clean and isolated—built for GST & non-GST invoicing,
-                automated recurring schedules, payment reconciliation, barcodes, purchases, and GSTR preparation.
-              </p>
-            </div>
+          {tab === 'signup' && (
+            <form className="mt-6 space-y-4" onSubmit={handleSignup}>
+              <div>
+                <label className="lbl" htmlFor="su-name">
+                  Full Name
+                </label>
+                <input
+                  id="su-name"
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-biz">
+                  Business Name
+                </label>
+                <input
+                  id="su-biz"
+                  className="input"
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-mobile">
+                  Mobile Number
+                </label>
+                <input
+                  id="su-mobile"
+                  className="input"
+                  inputMode="tel"
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value)}
+                  placeholder="98XXXXXXXX"
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-email">
+                  {t('email')}
+                </label>
+                <input
+                  id="su-email"
+                  type="email"
+                  className="input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@yourbusiness.in"
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-pass">
+                  {t('password')}
+                </label>
+                <input
+                  id="su-pass"
+                  type="password"
+                  className="input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-confirm">
+                  Confirm Password
+                </label>
+                <input
+                  id="su-confirm"
+                  type="password"
+                  className="input"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-[13px] font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-1 w-4 h-4 shrink-0"
+                />
+                I agree to the Terms and Conditions
+              </label>
+              {error && (
+                <div role="alert" className="text-sm font-semibold" style={{ color: '#F472B6' }}>
+                  {error}
+                </div>
+              )}
+              {success && (
+                <div role="status" className="text-sm font-semibold" style={{ color: '#34D399' }}>
+                  {success}
+                </div>
+              )}
+              <button
+                type="submit"
+                className="btn btn-grad w-full !py-3.5 !text-[15px]"
+                disabled={submitting}
+              >
+                {submitting ? 'Creating Account...' : t('createAccount')} <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                className="btn w-full"
+                onClick={() => {
+                  setTab('login');
+                  setError('');
+                }}
+              >
+                Already have an account? {t('login')}
+              </button>
+            </form>
+          )}
+        </section>
 
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              {FEATURES.map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <div
-                    key={feat.name}
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4"
+        <section className="mt-10">
+          <h2 className="text-[clamp(20px,3vw,26px)] font-black tracking-tight text-center">
+            {t('features')}
+          </h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
+            {FEATURES.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <div key={feature.name} className="glass p-4 rise">
+                  <span
+                    className="w-10 h-10 rounded-xl flex items-center justify-center"
+                    style={{ background: 'rgba(56,189,248,.16)' }}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                        <Icon size={17} />
-                      </div>
-                      <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{feat.name}</h2>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{feat.desc}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-              <ShoppingCart size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>
-                Includes full POS billing, 5 printable invoice templates (A4, Classic, Minimal, Thermal 80mm/58mm),
-                and role-based access control for Owner, Manager, Cashier, and Accountant roles.
-              </span>
-            </div>
+                    <Icon size={19} color="#38BDF8" />
+                  </span>
+                  <h3 className="font-black text-[15px] mt-3">{t(feature.key as LandingKey)}</h3>
+                  <p className="text-[13px] leading-relaxed mt-1" style={{ color: 'var(--muted)' }}>
+                    {feature.desc}
+                  </p>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

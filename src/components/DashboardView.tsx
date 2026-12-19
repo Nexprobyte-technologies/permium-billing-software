@@ -228,9 +228,16 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
     },
   ];
 
+  const compactINR = (amount: number) => {
+    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`;
+    if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
+    if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}k`;
+    return `₹${Math.round(amount)}`;
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -238,45 +245,51 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.view)}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-left hover:border-blue-500 transition-colors"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-4 text-left hover:border-blue-500 transition-colors min-w-0"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[9.5px] sm:text-[11px] font-semibold uppercase tracking-wide sm:tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
                   {kpi.label}
                 </span>
-                <Icon size={16} className={kpi.color} />
+                <Icon size={15} className={`${kpi.color} shrink-0`} />
               </div>
-              <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5 text-slate-900 dark:text-slate-100">
+              <div className="text-[15px] leading-tight sm:text-2xl font-bold font-mono tabular-nums mt-1.5 text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
                 {kpi.value}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{kpi.sub}</div>
+              <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                {kpi.sub}
+              </div>
             </button>
           );
         })}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between gap-2">
+        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sales — last 7 days</h2>
-            <span className="text-xs font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="text-[11px] sm:text-xs font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 text-right shrink-0">
               {formatINR(weekBars.reduce((s, b) => s + b.total, 0))} this week
             </span>
           </div>
 
-          <div className="flex items-end gap-2 sm:gap-4 h-[180px] mt-5 px-1">
+          <div className="flex items-stretch gap-1.5 sm:gap-4 h-[160px] sm:h-[190px] mt-4 sm:mt-5 px-0.5 sm:px-1">
             {weekBars.map((bar, idx) => (
-              <div key={bar.iso} className="flex-1 flex flex-col items-center gap-2 h-full justify-end min-w-0">
-                <div className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 truncate max-w-full">
-                  {bar.total > 0 ? formatINR(bar.total) : '—'}
+              <div key={bar.iso} className="flex-1 flex flex-col items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="text-[9px] sm:text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 max-w-full truncate">
+                  {bar.total > 0 ? compactINR(bar.total) : '—'}
                 </div>
-                <div
-                  className={`w-full max-w-[44px] rounded-t-md ${
-                    idx === 6 ? 'bg-blue-600' : 'bg-sky-400/80 dark:bg-sky-500/70'
-                  }`}
-                  style={{ height: `${Math.max(4, Math.round((bar.total / maxBar) * 120))}px` }}
-                />
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{bar.label}</div>
+                <div className="flex-1 w-full flex items-end justify-center min-h-0">
+                  <div
+                    className={`w-full max-w-[40px] rounded-t-md ${
+                      idx === 6 ? 'bg-blue-600' : 'bg-sky-400/80 dark:bg-sky-500/70'
+                    }`}
+                    style={{
+                      height: `${Math.max(4, Math.round((bar.total / maxBar) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">{bar.label}</div>
               </div>
             ))}
           </div>
@@ -315,7 +328,7 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
           </div>
         </section>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -392,19 +405,70 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 overflow-x-auto scrollthin">
+        <section className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Recent invoices</h2>
             <button
               type="button"
               onClick={() => onNavigate('billing')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] sm:text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Plus size={13} />
               <span>New bill</span>
             </button>
           </div>
 
+          <div className="sm:hidden space-y-2">
+            {invoices.slice(0, 6).map((inv) => {
+              const due = Math.max(0, inv.total - inv.paid);
+              return (
+                <button
+                  key={inv.id}
+                  type="button"
+                  onClick={() => onPreviewInvoice(inv)}
+                  className="w-full text-left rounded-xl border border-slate-200 dark:border-slate-800 p-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-mono font-semibold">{inv.no}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{inv.customer}</div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wide shrink-0 ${
+                        inv.status === 'Paid'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : inv.status === 'Overdue'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {inv.status}
+                    </span>
+                  </div>
+                  <div className="flex items-end justify-between gap-2 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-[10px] text-slate-500">{formatDisplayDate(inv.date)}</span>
+                    <div className="text-right">
+                      <div className="text-xs font-mono font-semibold tabular-nums">
+                        {formatINR(inv.total)}
+                      </div>
+                      {due > 0 && (
+                        <div className="text-[10px] font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                          Due {formatINR(due)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+            {invoices.length === 0 && (
+              <div className="py-4 text-center text-xs text-slate-500">
+                No invoices yet. Create your first bill in Smart Billing / POS.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden sm:block overflow-x-auto scrollthin">
           <table className="w-full text-xs border-collapse min-w-[540px]">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
@@ -462,9 +526,10 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
               )}
             </tbody>
           </table>
+          </div>
         </section>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <TriangleAlert size={16} className="text-amber-600" />
@@ -502,9 +567,9 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
         </section>
       </div>
 
-      <section className="glass rise p-3.5 sm:p-4 max-w-xl">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="relative w-[78px] h-[78px] sm:w-[92px] sm:h-[92px] shrink-0">
+      <section className="glass rise p-3.5 sm:p-4 w-full max-w-xl">
+        <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4">
+          <div className="relative w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] shrink-0">
             <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
               <defs>
                 <linearGradient id="healthGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -552,11 +617,11 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
             </div>
           </div>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
+          <div className="w-full min-w-0 flex-1">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Sparkles size={14} className="text-violet-600 dark:text-violet-400 shrink-0" />
-                <h2 className="text-xs sm:text-sm font-bold tracking-tight truncate text-slate-900 dark:text-slate-100">
+                <h2 className="text-sm font-bold tracking-tight truncate text-slate-900 dark:text-slate-100">
                   AI Business Health Score
                 </h2>
               </div>
@@ -567,14 +632,14 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
                 {healthStatus.label}
               </span>
             </div>
-            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
               {healthStatus.text}
             </p>
 
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-2">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2.5">
               {healthFactors.map((f) => (
                 <div key={f.label} title={f.hint}>
-                  <div className="flex items-center justify-between gap-1.5 text-[9.5px] sm:text-[10px]">
+                  <div className="flex items-center justify-between gap-1.5 text-[10px]">
                     <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{f.label}</span>
                     <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                       {f.value}%
@@ -593,11 +658,11 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 mt-3">
               <button
                 type="button"
                 onClick={() => setHealthOpen((o) => !o)}
-                className="btn btn-grad !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
+                className="btn btn-grad flex-1 sm:flex-none !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
               >
                 <Sparkles size={11} />
                 <span>{healthOpen ? 'Hide explanation' : 'Ask AI Copilot why'}</span>
@@ -605,7 +670,7 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
               <button
                 type="button"
                 onClick={() => onNavigate('finance')}
-                className="btn !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
+                className="btn flex-1 sm:flex-none !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
               >
                 <span>Review finances</span>
               </button>

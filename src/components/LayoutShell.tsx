@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Bell,
-  CalendarClock,
+  Bot,
   ChevronDown,
   CreditCard,
   FileText,
+  Globe,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatINR, ROLE_NAMES } from '../lib/billing';
+import { LANDING_LANGUAGES, SHOPIQ_LOGO } from '../lib/brand';
 import type {
   BusinessWorkspace,
   Invoice,
@@ -44,13 +46,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'billing', label: 'Smart Billing / POS', icon: ReceiptText },
   { id: 'quotations', label: 'Quotations', icon: FileText },
-  { id: 'automated', label: 'Automated Invoicing', icon: CalendarClock },
-  { id: 'payments', label: 'Payments & Ledger', icon: CreditCard },
   { id: 'inventory', label: 'Inventory', icon: Package },
   { id: 'purchase', label: 'Purchases', icon: ShoppingCart },
   { id: 'customers', label: 'Customers CRM', icon: Users },
   { id: 'finance', label: 'Finance & Expenses', icon: Wallet },
   { id: 'gst', label: 'GST Reports', icon: Landmark },
+  { id: 'ai', label: 'AI Copilot', icon: Bot },
   { id: 'settings', label: 'Settings & Roles', icon: Settings },
 ];
 
@@ -101,6 +102,7 @@ export default function LayoutShell({
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [lang, setLang] = useState('English');
 
   const profile = activeWorkspace.profile;
   const activeNav = NAV_ITEMS.find((n) => n.id === view) || NAV_ITEMS[0];
@@ -139,90 +141,57 @@ export default function LayoutShell({
     : [];
 
   const totalAlerts = lowStockProducts.length + overdueInvoices.length;
-  const perms = profile.rolePermissions?.[activeRole];
 
   const sidebarContent = (
     <div className="flex flex-col h-full glass p-4 overflow-y-auto scrollthin">
-      <div className="flex items-center gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-        {profile.logo ? (
-          <img
-            src={profile.logo}
-            alt={`${profile.brandName} logo`}
-            className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-          />
-        ) : (
-          <div className="w-10 h-10 rounded-xl brand-grad text-white flex items-center justify-center font-bold text-base shrink-0">
-            {profile.brandName[0]?.toUpperCase() || 'P'}
-          </div>
-        )}
+      <div className="flex items-center gap-2.5">
+        <img
+          src={profile.logo || SHOPIQ_LOGO}
+          alt={`${profile.brandName} logo`}
+          className="w-10 h-10 rounded-xl object-cover shrink-0"
+        />
         <div className="min-w-0">
-          <div className="font-extrabold text-base tracking-tight grad-text truncate">
-            Permium
+          <div className="font-black text-[20px] leading-none tracking-tight truncate">
+            Shop<span className="grad-text">iQ</span>
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{profile.brandName}</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">Nexprobyte</div>
         </div>
       </div>
 
-      <div className="mt-4 space-y-2">
-        <div>
-          <label
-            htmlFor="sidebar-biz-select"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1"
-          >
-            Business Workspace
-          </label>
-          <select
-            id="sidebar-biz-select"
-            value={profile.id}
-            onChange={(e) => {
-              onSwitchBusiness(Number(e.target.value));
-              setMobileMenuOpen(false);
-            }}
-            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium outline-none focus:border-blue-600"
-          >
-            {businesses.map((b) => (
-              <option key={b.profile.id} value={b.profile.id}>
-                {b.profile.brandName} ({b.profile.taxMode}){!b.profile.active ? ' · Inactive' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-
+      <div className="mt-3">
+        <label className="lbl" htmlFor="sidebar-biz-select">
+          Business
+        </label>
+        <select
+          id="sidebar-biz-select"
+          className="input"
+          value={profile.id}
+          onChange={(e) => {
+            onSwitchBusiness(Number(e.target.value));
+            setMobileMenuOpen(false);
+          }}
+        >
+          {businesses.map((b) => (
+            <option key={b.profile.id} value={b.profile.id}>
+              {b.profile.brandName} · {b.profile.state}
+              {!b.profile.active ? ' · Inactive' : ''}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           onClick={() => {
             setMobileMenuOpen(false);
             onOpenAddBusiness();
           }}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="btn w-full mt-2 !py-2 text-[13px]"
         >
-          <Plus size={14} />
+          <Plus size={15} />
           <span>Add New Business</span>
         </button>
-
-        <div>
-          <label
-            htmlFor="sidebar-role-select"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1"
-          >
-            Active Role
-          </label>
-          <select
-            id="sidebar-role-select"
-            value={activeRole}
-            onChange={(e) => onChangeRole(e.target.value as RoleName)}
-            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium outline-none focus:border-blue-600"
-          >
-            {ROLE_NAMES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
-      <nav className="mt-5 space-y-1 flex-1" aria-label="Primary navigation">
+      <nav className="mt-4 space-y-1 flex-1" aria-label="Primary navigation">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = view === item.id;
@@ -236,24 +205,14 @@ export default function LayoutShell({
               }}
               className={`navitem ${active ? 'active' : ''}`}
             >
-              <Icon size={17} className="shrink-0" />
+              <Icon size={18} className="shrink-0" />
               <span className="flex-1 truncate">{item.label}</span>
               {item.id === 'inventory' && lowStockProducts.length > 0 && (
                 <span
-                  className={`text-[11px] font-semibold tabular-nums ${
-                    active ? 'text-white' : 'text-rose-600 dark:text-rose-400'
-                  }`}
+                  className="ml-auto badge"
+                  style={{ background: '#EC4899', color: '#fff' }}
                 >
                   {lowStockProducts.length}
-                </span>
-              )}
-              {item.id === 'payments' && overdueInvoices.length > 0 && (
-                <span
-                  className={`text-[11px] font-semibold tabular-nums ${
-                    active ? 'text-white' : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {overdueInvoices.length}
                 </span>
               )}
             </button>
@@ -261,23 +220,24 @@ export default function LayoutShell({
         })}
       </nav>
 
-      <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-          <div>{user.email}</div>
-          <div className="truncate">
-            Role: <span className="font-semibold text-slate-700 dark:text-slate-200">{activeRole}</span>
-            {perms && !perms.createBills ? ' · Read-only billing' : ''}
-          </div>
+      <div className="glass-strong p-3 mt-4">
+        <div className="flex items-center gap-2 text-[13px] font-bold">
+          <Store size={15} color="#F59E0B" /> Business snapshot
         </div>
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <LogOut size={14} />
-          <span>Log out</span>
-        </button>
+        <div className="text-[12px] mt-1" style={{ color: 'var(--muted)' }}>
+          {activeWorkspace.products.length} Products · {activeWorkspace.customers.length} Customers ·{' '}
+          {activeWorkspace.invoices.length} Invoices · {profile.users} users
+        </div>
       </div>
+
+      <button
+        type="button"
+        onClick={onLogout}
+        className="btn w-full mt-3 !py-2 text-[13px]"
+      >
+        <LogOut size={14} />
+        <span>Log out</span>
+      </button>
     </div>
   );
 
@@ -289,68 +249,171 @@ export default function LayoutShell({
 
       {mobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 flex p-3"
+          className="lg:hidden fixed inset-0 z-40 overflow-y-auto pt-[max(1rem,var(--safe-area-inset-top))] pb-6"
+          style={{ background: 'rgba(3,6,30,.72)', backdropFilter: 'blur(6px)' }}
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-[280px] max-w-[85vw] h-full relative"
+            className="mx-3 glass p-4"
+            style={{ background: 'var(--solid)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Close navigation"
-              className="absolute right-3 top-3 z-10 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white"
-            >
-              <X size={16} />
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={profile.logo || SHOPIQ_LOGO}
+                  alt={`${profile.brandName} logo`}
+                  className="w-9 h-9 rounded-lg object-cover shrink-0"
+                />
+                <div className="font-black text-[17px] truncate">
+                  Shop<span className="grad-text">iQ</span> · {profile.brandName}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn !p-2 shrink-0"
+                aria-label="Close menu"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 mb-2">
+              {businesses.map((b) => (
+                <button
+                  key={b.profile.id}
+                  type="button"
+                  className="chip justify-center"
+                  style={
+                    b.profile.id === profile.id
+                      ? { borderColor: '#38BDF8' }
+                      : undefined
+                  }
+                  onClick={() => onSwitchBusiness(b.profile.id)}
+                >
+                  {b.profile.brandName}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="chip justify-center"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenAddBusiness();
+                }}
+              >
+                <Plus size={14} /> Add New Business
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`navitem ${view === item.id ? 'active' : ''}`}
+                    onClick={() => {
+                      onNavigate(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <Icon size={17} />
+                    <span className="text-[13px]">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button type="button" className="btn w-full mt-3" onClick={onLogout}>
+              Log out
             </button>
-            {sidebarContent}
           </div>
         </div>
       )}
 
       <div className="lg:pl-[264px] flex flex-col min-h-screen">
-        <div className="sticky top-0 z-20 px-3 pt-3">
-          <header className="header-glass px-4 sm:px-6 py-3">
-          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center gap-2.5">
+        <header
+          className="sticky z-20 px-4 sm:px-6 pt-4"
+          style={{ top: 'var(--safe-area-inset-top)' }}
+        >
+          <div
+            className="glass flex items-center gap-1.5 sm:gap-2.5 px-2 sm:px-3 py-2.5 max-w-[1440px] mx-auto"
+            style={{ background: 'var(--solid)' }}
+          >
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="btn !p-2 sm:!p-2.5 lg:hidden"
             >
               <Menu size={18} />
             </button>
 
-            <div className="hidden md:flex items-center gap-2">
-              <Store size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            {profile.logo ? (
+              <img
+                src={profile.logo}
+                alt={`${profile.brandName} logo`}
+                className="hidden min-[380px]:block w-9 h-9 rounded-lg object-cover lg:hidden shrink-0"
+              />
+            ) : (
+              <span className="hidden min-[380px]:flex w-9 h-9 rounded-lg grad items-center justify-center text-white font-black lg:hidden shrink-0">
+                {profile.brandName?.[0] || 'S'}
+              </span>
+            )}
+
+            <div className="hidden md:flex items-center gap-2 min-w-0">
+              <Store size={16} className="shrink-0" color="#38BDF8" />
+              <label className="sr-only" htmlFor="topbar-biz">
+                Business switcher
+              </label>
               <select
-                aria-label="Switch business"
+                id="topbar-biz"
+                className="input !w-auto !py-2 !pr-2 max-w-[190px] truncate"
                 value={profile.id}
                 onChange={(e) => onSwitchBusiness(Number(e.target.value))}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium max-w-[180px]"
               >
                 {businesses.map((b) => (
                   <option key={b.profile.id} value={b.profile.id}>
-                    {b.profile.brandName}
+                    {b.profile.brandName} · {b.profile.state}
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                className="btn !p-2.5 shrink-0"
+                aria-label="Add new business"
+                title="Add new business"
+                onClick={onOpenAddBusiness}
+              >
+                <Plus size={16} />
+              </button>
             </div>
 
-            <div className="relative flex-1 min-w-[200px]">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="relative flex-1 min-w-0">
+              <Search
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2"
+                color="#8B96C4"
+              />
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search products, customers, invoices..."
+                placeholder="Search products, customers, invoices…"
                 aria-label="Global search"
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
+                className="input !pl-9 !py-2.5"
               />
               {searchQuery.trim() && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-1.5 z-40">
+                <div
+                  className="absolute left-0 right-0 top-full mt-2 glass p-2 z-30"
+                  style={{ background: 'var(--solid)', boxShadow: '0 24px 50px rgba(0,0,0,.4)' }}
+                >
                   {searchResults.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-500">No matches for "{searchQuery}".</div>
+                    <div className="p-3 text-sm" style={{ color: 'var(--muted)' }}>
+                      No matches for “{searchQuery}”.
+                    </div>
                   ) : (
                     searchResults.map((res) => (
                       <button
@@ -360,12 +423,15 @@ export default function LayoutShell({
                           res.act();
                           setSearchQuery('');
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="navitem"
                       >
-                        <span className="font-semibold text-blue-600 dark:text-blue-400 w-16 shrink-0">
+                        <span
+                          className="badge"
+                          style={{ background: 'rgba(56,189,248,.18)', color: '#38BDF8' }}
+                        >
                           {res.kind}
                         </span>
-                        <span className="truncate text-slate-800 dark:text-slate-200">{res.label}</span>
+                        <span className="[overflow-wrap:anywhere]">{res.label}</span>
                       </button>
                     ))
                   )}
@@ -376,19 +442,40 @@ export default function LayoutShell({
             <button
               type="button"
               onClick={() => onNavigate('billing')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="btn btn-grad hidden sm:inline-flex !py-2.5"
             >
-              <Plus size={15} />
+              <Plus size={16} />
               <span>New Bill</span>
             </button>
+
+            <div className="relative hidden sm:flex items-center">
+              <Globe
+                size={15}
+                className="absolute left-2.5 pointer-events-none"
+                color="#8B96C4"
+              />
+              <select
+                aria-label="Language"
+                title="Language"
+                value={lang}
+                onChange={(e) => setLang(e.target.value)}
+                className="input !w-auto !py-2.5 !pl-8 !pr-2 text-xs font-bold"
+              >
+                {LANDING_LANGUAGES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
               type="button"
               onClick={onToggleDark}
               aria-label="Switch colour theme"
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="btn !p-2 sm:!p-2.5"
             >
-              {dark ? <Sun size={16} /> : <Moon size={16} />}
+              {dark ? <Sun size={17} /> : <Moon size={17} />}
             </button>
 
             <div className="relative">
@@ -399,7 +486,7 @@ export default function LayoutShell({
                   setNotifOpen((o) => !o);
                   setProfileOpen(false);
                 }}
-                className="relative p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="btn !p-2 sm:!p-2.5 relative"
               >
                 <Bell size={16} />
                 {totalAlerts > 0 && (
@@ -435,7 +522,7 @@ export default function LayoutShell({
                       key={inv.id}
                       type="button"
                       onClick={() => {
-                        onNavigate('payments');
+                        onNavigate('customers');
                         setNotifOpen(false);
                       }}
                       className="w-full flex items-start gap-2 p-2 rounded-lg text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -461,20 +548,37 @@ export default function LayoutShell({
                   setProfileOpen((o) => !o);
                   setNotifOpen(false);
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="btn !py-1.5 !px-1.5 sm:!px-2"
               >
-                <span className="w-6 h-6 rounded bg-blue-600 text-white text-xs font-bold flex items-center justify-center">
+                <span className="w-6 h-6 rounded-lg grad text-white text-xs font-bold flex items-center justify-center">
                   {user.email[0]?.toUpperCase() || 'U'}
                 </span>
                 <span className="hidden md:block text-left leading-tight">
                   <span className="block text-xs font-semibold max-w-[130px] truncate">{user.name}</span>
                   <span className="block text-[10px] text-slate-500">{activeRole}</span>
                 </span>
-                <ChevronDown size={14} className="text-slate-400" />
+                <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
               </button>
 
               {profileOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-[210px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-1.5 z-40">
+                  <div className="px-2 pt-1.5 pb-2">
+                    <label className="lbl" htmlFor="profile-role-select">
+                      Active Role
+                    </label>
+                    <select
+                      id="profile-role-select"
+                      value={activeRole}
+                      onChange={(e) => onChangeRole(e.target.value as RoleName)}
+                      className="input !py-1.5 text-xs"
+                    >
+                      {ROLE_NAMES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -489,13 +593,13 @@ export default function LayoutShell({
                   <button
                     type="button"
                     onClick={() => {
-                      onNavigate('automated');
+                      onNavigate('ai');
                       setProfileOpen(false);
                     }}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    <CalendarClock size={14} />
-                    <span>Automated Invoicing</span>
+                    <Bot size={14} />
+                    <span>AI Copilot</span>
                   </button>
                   <button
                     type="button"
@@ -510,14 +614,14 @@ export default function LayoutShell({
             </div>
           </div>
         </header>
-        </div>
 
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-10">
           {(canGoBack || view !== 'dashboard') && (
             <button
               type="button"
               onClick={onGoBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 mb-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="btn !py-2.5 mb-3"
+              aria-label="Go back to previous view"
             >
               <ArrowLeft size={14} />
               <span>Back</span>
@@ -525,11 +629,16 @@ export default function LayoutShell({
           )}
 
           <div className="mb-5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-[clamp(24px,4vw,34px)] font-black tracking-tight rise">
               {activeNav.label}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {profile.brandName} · {profile.state} · GSTIN {profile.gstin} · {activeRole} workspace
+            <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>
+              {profile.brandName} · {profile.state} · GSTIN {profile.gstin} · {activeRole} workspace ·{' '}
+              {new Date().toLocaleDateString('en-IN', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
             </p>
           </div>
 
@@ -537,37 +646,39 @@ export default function LayoutShell({
         </main>
       </div>
 
-      <nav
-        aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-2 left-3 right-3 z-30 glass px-2 py-1.5 flex justify-around"
-      >
-        {(
-          [
-            ['dashboard', LayoutDashboard, 'Home'],
-            ['billing', ReceiptText, 'Billing'],
-            ['automated', CalendarClock, 'Auto'],
-            ['payments', CreditCard, 'Payments'],
-            ['inventory', Package, 'Stock'],
-          ] as const
-        ).map(([id, Icon, lbl]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onNavigate(id)}
-            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium ${
-              view === id ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <Icon size={18} />
-            <span>{lbl}</span>
-          </button>
-        ))}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-3 pb-3">
+        <div
+          className="glass flex justify-around py-2"
+          style={{ background: 'var(--solid)', borderRadius: 22, boxShadow: '0 16px 40px rgba(0,0,0,.35)' }}
+        >
+          {(
+            [
+              ['dashboard', LayoutDashboard, 'Home'],
+              ['billing', ReceiptText, 'Billing'],
+              ['inventory', Package, 'Stock'],
+              ['ai', Bot, 'AI'],
+              ['customers', Users, 'Customers'],
+            ] as const
+          ).map(([id, Icon, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onNavigate(id)}
+              className="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10.5px] font-bold"
+              style={{ color: view === id ? '#38BDF8' : 'var(--muted)' }}
+            >
+              <Icon size={20} />
+              {lbl}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {toast && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-6 z-50 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-lg max-w-[92vw] text-center"
+          className="fixed left-1/2 z-50 px-5 py-3 rounded-2xl text-white text-sm font-bold shadow-2xl grad"
+          style={{ bottom: 96, transform: 'translateX(-50%)', maxWidth: '92vw' }}
         >
           {toast}
         </div>

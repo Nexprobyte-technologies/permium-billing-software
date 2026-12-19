@@ -367,7 +367,7 @@ export default function InvoicePreviewModal({
 
           <div className="mt-5 pt-3 border-t border-dashed border-slate-300 text-[11px] text-slate-500 flex justify-between">
             <span>Thank you for your business. Computer-generated invoice.</span>
-            <span>Permium Billing Software</span>
+            <span>ShopiQ</span>
           </div>
         </div>
 

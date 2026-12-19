@@ -6,6 +6,7 @@ import {
   setSessionToken,
 } from './lib/api';
 import { NON_STOCK_DOC_TYPES, todayIso } from './lib/billing';
+import AICopilotView from './components/AICopilotView';
 import AuthScreen from './components/AuthScreen';
 import { AutomatedInvoicingView } from './components/AutomatedInvoicingView';
 import BillingView from './components/BillingView';
@@ -30,7 +31,7 @@ import type {
 } from './types';
 
 export default function App() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
   const [user, setUser] = useState<PublicUser | null>(null);
   const [activeRole, setActiveRole] = useState<RoleName>(() => getActiveRole());
   const [businesses, setBusinesses] = useState<BusinessWorkspace[]>([]);
@@ -357,6 +358,8 @@ export default function App() {
             notify={notify}
           />
         )}
+
+        {view === 'ai' && <AICopilotView workspace={activeWorkspace} />}
 
         {view === 'gst' && (
           <GstReportsView workspace={activeWorkspace} activeRole={activeRole} />

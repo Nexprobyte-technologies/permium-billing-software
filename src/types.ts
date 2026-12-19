@@ -38,6 +38,7 @@ export type ViewId =
   | 'customers'
   | 'finance'
   | 'gst'
+  | 'ai'
   | 'settings';
 
 export interface PublicUser {

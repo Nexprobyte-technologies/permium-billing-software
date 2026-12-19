@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { SHOPIQ_LOGO } from '../lib/brand';
 import { GST_RATES, INDIAN_STATES } from '../lib/billing';
 import type { BusinessWorkspace, TaxMode } from '../types';
 
@@ -452,10 +453,14 @@ export default function OnboardingWizard({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 px-4 py-10 flex flex-col items-center">
       <div className="w-full max-w-[680px] mb-5 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">
-          PB
+        <img
+          src={SHOPIQ_LOGO}
+          alt="ShopiQ logo"
+          className="w-12 h-12 rounded-2xl object-cover"
+        />
+        <div className="font-black text-2xl">
+          Shop<span className="grad-text">iQ</span>
         </div>
-        <div className="text-lg font-bold tracking-tight">Permium Billing Software</div>
       </div>
       {cardContent}
     </div>

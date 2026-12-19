@@ -121,7 +121,7 @@ async function startServer() {
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'Permium Billing Software' });
+    res.json({ status: 'ok', service: 'ShopiQ' });
   });
 
   // --- Auth Routes ---
@@ -1488,7 +1488,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`Permium Billing Software listening on http://localhost:${port}`);
+    console.log(`ShopiQ listening on http://localhost:${port}`);
   });
 }
 

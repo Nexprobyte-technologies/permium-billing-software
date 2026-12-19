@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* =========================================================
-   ShopiQ / Permium exact design tokens (from supplied HTML)
+   ShopiQ exact design tokens (from supplied HTML)
    ========================================================= */
 :root {
   --navy: #050b2e;
@@ -38,6 +38,35 @@ html.dark {
   --input: rgba(255, 255, 255, 0.08);
   --soft: rgba(255, 255, 255, 0.04);
   --soft2: rgba(255, 255, 255, 0.08);
+}
+
+.app-dark {
+  --bg: #050b2e;
+  --bg2: #0a123f;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface2: rgba(255, 255, 255, 0.1);
+  --solid: #0d163f;
+  --text: #f4f7ff;
+  --muted: #a7b2d8;
+  --line: rgba(255, 255, 255, 0.13);
+  --input: rgba(255, 255, 255, 0.08);
+}
+
+.app-light {
+  --bg: #eef2ff;
+  --bg2: #f8faff;
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface2: #ffffff;
+  --solid: #ffffff;
+  --text: #0b1233;
+  --muted: #5b6690;
+  --line: rgba(20, 30, 90, 0.13);
+  --input: #ffffff;
+}
+
+.app-dark .rounded-xl,
+.app-light .rounded-xl {
+  border-radius: 12px !important;
 }
 
 @layer base {

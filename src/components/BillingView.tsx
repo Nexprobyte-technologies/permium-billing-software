@@ -267,8 +267,8 @@ export default function BillingView({
 
   return (
     <div className="grid xl:grid-cols-3 gap-4 items-start">
-      <section className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-        <div className="flex flex-wrap items-center gap-3 mb-4">
+      <section className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Bill mode:
           </span>
@@ -281,7 +281,7 @@ export default function BillingView({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleToggleBillMode(mode)}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  className={`px-3 py-1.5 min-h-[38px] rounded-md text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
@@ -307,7 +307,7 @@ export default function BillingView({
               key={typeName}
               type="button"
               onClick={() => setDocType(typeName)}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              className={`px-2.5 py-2 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors ${
                 docType === typeName
                   ? 'bg-blue-600 border-blue-600 text-white'
                   : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -357,13 +357,13 @@ export default function BillingView({
                     handleScanOrAdd();
                   }
                 }}
-                placeholder="Type product name, SKU, or scan barcode..."
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
+                placeholder="Product name, SKU or barcode..."
+                className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
               />
               <button
                 type="button"
                 onClick={handleScanOrAdd}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 <Barcode size={15} />
                 <span>Add</span>
@@ -393,7 +393,7 @@ export default function BillingView({
           </div>
         </div>
 
-        <div className="flex gap-2 mt-3">
+        <div className="flex flex-col sm:flex-row gap-2 mt-3">
           <input
             value={quickCmd}
             onChange={(e) => setQuickCmd(e.target.value)}
@@ -403,9 +403,9 @@ export default function BillingView({
                 handleQuickCommandAdd();
               }
             }}
-            placeholder='Quick command entry: e.g. "2 Coffee, 1 Rice"'
+            placeholder='Quick command: e.g. "2 Coffee, 1 Rice"'
             aria-label="Quick command entry"
-            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-blue-600"
+            className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-blue-600"
           />
           <button
             type="button"
@@ -422,7 +422,128 @@ export default function BillingView({
           </div>
         )}
 
-        <div className="overflow-x-auto scrollthin mt-4">
+        <div className="sm:hidden mt-4 space-y-2.5">
+          {totals.rows.map((row, idx) => (
+            <div
+              key={`${row.pid}-${idx}`}
+              className="rounded-xl border border-slate-200 dark:border-slate-800 p-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                    {row.name}
+                  </div>
+                  {!isNonGst && row.hsn && (
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">HSN {row.hsn}</div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono tabular-nums font-bold">{formatINR(row.amount)}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${row.name}`}
+                    onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-2.5">
+                <label className="block">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Qty
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    aria-label={`Quantity for ${row.name}`}
+                    value={row.qty}
+                    onChange={(e) =>
+                      setLines((prev) =>
+                        prev.map((l, i) =>
+                          i === idx ? { ...l, qty: Math.max(1, Number(e.target.value) || 1) } : l
+                        )
+                      )
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Rate ₹
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    aria-label={`Rate for ${row.name}`}
+                    value={row.rate}
+                    onChange={(e) =>
+                      setLines((prev) =>
+                        prev.map((l, i) =>
+                          i === idx ? { ...l, rate: Math.max(0, Number(e.target.value) || 0) } : l
+                        )
+                      )
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Disc %
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    aria-label={`Discount percent for ${row.name}`}
+                    value={row.disc}
+                    onChange={(e) =>
+                      setLines((prev) =>
+                        prev.map((l, i) =>
+                          i === idx
+                            ? { ...l, disc: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }
+                            : l
+                        )
+                      )
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-right font-mono tabular-nums"
+                  />
+                </label>
+                {!isNonGst && (
+                  <label className="block">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                      GST %
+                    </span>
+                    <select
+                      aria-label={`GST rate for ${row.name}`}
+                      value={row.gst}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, gst: Number(e.target.value) } : l))
+                        )
+                      }
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono tabular-nums"
+                    >
+                      {GST_RATES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}%
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+          ))}
+          {lines.length === 0 && (
+            <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-6 px-4 text-center text-xs text-slate-500">
+              No items yet — search or scan a barcode above.
+            </div>
+          )}
+        </div>
+
+        <div className="hidden sm:block overflow-x-auto scrollthin mt-4">
           <table className="w-full text-xs border-collapse min-w-[600px]">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
@@ -567,14 +688,14 @@ export default function BillingView({
             </div>
             <div className="space-y-1.5">
               {heldBills.map((hb) => (
-                <div key={hb.id} className="flex items-center justify-between gap-2 text-xs">
-                  <span>
+                <div key={hb.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                  <span className="min-w-0 break-words">
                     {hb.type} · {hb.lines.length} item(s) · {hb.customer}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleResumeHeld(hb.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 sm:shrink-0 self-start sm:self-auto"
                   >
                     <PlayCircle size={13} />
                     <span>Resume</span>
@@ -586,7 +707,7 @@ export default function BillingView({
         )}
       </section>
 
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 xl:sticky xl:top-20">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5 xl:sticky xl:top-20 min-w-0">
         <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{docType}</h2>
         <p className="text-xs text-slate-500 mt-0.5">
           Auto number on save · {formatDisplayDate(todayIso(0))}
@@ -711,7 +832,7 @@ export default function BillingView({
               className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
             />
           </div>
-          <div>
+          <div className="col-span-2">
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
               Notes
             </label>
