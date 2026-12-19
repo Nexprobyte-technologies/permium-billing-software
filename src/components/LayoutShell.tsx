@@ -142,21 +142,21 @@ export default function LayoutShell({
   const perms = profile.rolePermissions?.[activeRole];
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-4 overflow-y-auto scrollthin">
+    <div className="flex flex-col h-full glass p-4 overflow-y-auto scrollthin">
       <div className="flex items-center gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
         {profile.logo ? (
           <img
             src={profile.logo}
             alt={`${profile.brandName} logo`}
-            className="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+            className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
           />
         ) : (
-          <div className="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-base shrink-0">
+          <div className="w-10 h-10 rounded-xl brand-grad text-white flex items-center justify-center font-bold text-base shrink-0">
             {profile.brandName[0]?.toUpperCase() || 'P'}
           </div>
         )}
         <div className="min-w-0">
-          <div className="font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 truncate">
+          <div className="font-extrabold text-base tracking-tight grad-text truncate">
             Permium
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{profile.brandName}</div>
@@ -234,11 +234,7 @@ export default function LayoutShell({
                 onNavigate(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left ${
-                active
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className={`navitem ${active ? 'active' : ''}`}
             >
               <Icon size={17} className="shrink-0" />
               <span className="flex-1 truncate">{item.label}</span>
@@ -286,14 +282,14 @@ export default function LayoutShell({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <aside className="hidden lg:block fixed left-0 top-0 bottom-0 w-[260px] z-30">
+    <div className="min-h-screen">
+      <aside className="hidden lg:block fixed left-0 top-0 bottom-0 w-[264px] z-30 p-3">
         {sidebarContent}
       </aside>
 
       {mobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 flex"
+          className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 flex p-3"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
@@ -304,7 +300,7 @@ export default function LayoutShell({
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation"
-              className="absolute right-3 top-3 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+              className="absolute right-3 top-3 z-10 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white"
             >
               <X size={16} />
             </button>
@@ -313,8 +309,9 @@ export default function LayoutShell({
         </div>
       )}
 
-      <div className="lg:pl-[260px] flex flex-col min-h-screen">
-        <header className="sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3">
+      <div className="lg:pl-[264px] flex flex-col min-h-screen">
+        <div className="sticky top-0 z-20 px-3 pt-3">
+          <header className="header-glass px-4 sm:px-6 py-3">
           <div className="max-w-[1440px] mx-auto flex flex-wrap items-center gap-2.5">
             <button
               type="button"
@@ -513,6 +510,7 @@ export default function LayoutShell({
             </div>
           </div>
         </header>
+        </div>
 
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-10">
           {(canGoBack || view !== 'dashboard') && (
@@ -527,7 +525,7 @@ export default function LayoutShell({
           )}
 
           <div className="mb-5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
               {activeNav.label}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -541,7 +539,7 @@ export default function LayoutShell({
 
       <nav
         aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex justify-around"
+        className="lg:hidden fixed bottom-2 left-3 right-3 z-30 glass px-2 py-1.5 flex justify-around"
       >
         {(
           [

@@ -163,11 +163,11 @@ export default function AuthScreen({ dark, onToggleDark, onAuthenticated }: Auth
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">
+            <div className="w-10 h-10 rounded-xl brand-grad text-white flex items-center justify-center font-bold text-lg">
               PB
             </div>
             <div>
-              <div className="text-lg font-bold tracking-tight">Permium Billing Software</div>
+              <div className="text-lg font-extrabold tracking-tight grad-text">Permium Billing Software</div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 GST & Non-GST Invoicing, Automated Schedules & Payment Ledger
               </div>
@@ -398,7 +398,7 @@ export default function AuthScreen({ dark, onToggleDark, onAuthenticated }: Auth
 
           <div className="lg:col-span-7 space-y-6">
             <div>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight grad-text">
                 One Billing Platform. Complete Business Control.
               </h1>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">

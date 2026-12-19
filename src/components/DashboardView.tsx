@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   CalendarClock,
   CreditCard,
@@ -7,6 +8,7 @@ import {
   Plus,
   ReceiptText,
   ShoppingCart,
+  Sparkles,
   TrendingUp,
   Truck,
   TriangleAlert,
@@ -73,6 +75,91 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
   const bestSelling = [...products].sort((a, b) => b.sold30 - a.sold30).slice(0, 4);
   const leastSelling = [...products].sort((a, b) => a.sold30 - b.sold30).slice(0, 4);
   const topCustomers = [...customers].sort((a, b) => b.lifetime - a.lifetime).slice(0, 4);
+
+  const totalSales = salesInvoices.reduce((sum, inv) => sum + inv.total, 0);
+  const marginPct = totalSales > 0 ? (grossProfit / totalSales) * 100 : 0;
+  const healthScore = Math.max(
+    5,
+    Math.min(
+      98,
+      Math.round(
+        52 +
+          marginPct * 0.7 -
+          lowStock.length * 2.2 -
+          (outstandingReceivables > 80000 ? 8 : 0) +
+          (todaySales > 20000 ? 7 : 0),
+      ),
+    ),
+  );
+  const gapFactor = outstandingReceivables > 80000 ? 0.1 : 0.6;
+  const clampPct = (n: number) => Math.max(8, Math.min(100, Math.round(n)));
+  const healthFactors = [
+    {
+      label: 'Profit margin',
+      value: clampPct(marginPct * 3),
+      hint: totalSales > 0 ? `${marginPct.toFixed(1)}% margin` : 'No sales yet',
+    },
+    {
+      label: 'Stock health',
+      value: lowStock.length === 0 ? 100 : clampPct(100 - lowStock.length * 18),
+      hint: lowStock.length === 0 ? 'All items stocked' : `${lowStock.length} low-stock item(s)`,
+    },
+    {
+      label: 'Collections',
+      value: clampPct(100 - (outstandingReceivables / Math.max(totalSales, 1)) * gapFactor * 100),
+      hint: `${formatINR(outstandingReceivables)} outstanding`,
+    },
+    {
+      label: 'Sales momentum',
+      value: todaySales > 20000 ? 95 : todaySales > 0 ? 70 : monthSales > 0 ? 45 : 15,
+      hint: todaySales > 0 ? `${formatINR(todaySales)} today` : 'No bills today',
+    },
+  ];
+  const healthStatus =
+    healthScore >= 75
+      ? {
+          label: 'Healthy',
+          text: 'Margins healthy, daily sales strong.',
+          dot: 'bg-emerald-500',
+          textCls: 'text-emerald-600 dark:text-emerald-400',
+          bar: 'from-emerald-400 to-cyan-400',
+        }
+      : healthScore >= 55
+        ? {
+            label: 'Stable',
+            text: 'Stable — watch receivables and low stock.',
+            dot: 'bg-amber-500',
+            textCls: 'text-amber-600 dark:text-amber-400',
+            bar: 'from-amber-400 to-orange-400',
+          }
+        : {
+            label: 'Needs attention',
+            text: 'Needs attention — review pricing, stock and collections.',
+            dot: 'bg-rose-500',
+            textCls: 'text-rose-600 dark:text-rose-400',
+            bar: 'from-rose-400 to-pink-500',
+          };
+  const healthReasons = [
+    marginPct >= 15
+      ? `Gross margin is ${marginPct.toFixed(1)}%, which is a healthy level.`
+      : marginPct > 0
+        ? `Gross margin is only ${marginPct.toFixed(1)}% — consider revisiting pricing or purchase cost.`
+        : 'No sales recorded yet, so margin cannot be assessed.',
+    lowStock.length === 0
+      ? 'All products are above their reorder level.'
+      : `${lowStock.length} product(s) are at or below reorder level — restock soon to avoid lost sales.`,
+    outstandingReceivables > 0
+      ? `${formatINR(outstandingReceivables)} is still outstanding across ${overdueInvoices.length} overdue invoice(s).`
+      : 'No outstanding receivables — collections are up to date.',
+    todaySales > 0
+      ? `Today's sales stand at ${formatINR(todaySales)} so far.`
+      : monthSales > 0
+        ? 'No bills raised today yet — momentum is slowing.'
+        : 'No sales recorded this month yet.',
+  ];
+  const gaugeRadius = 52;
+  const gaugeCirc = 2 * Math.PI * gaugeRadius;
+  const [healthOpen, setHealthOpen] = useState(false);
 
   const kpis = [
     {
@@ -143,7 +230,7 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -414,6 +501,132 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
           </button>
         </section>
       </div>
+
+      <section className="glass rise p-3.5 sm:p-4 max-w-xl">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="relative w-[78px] h-[78px] sm:w-[92px] sm:h-[92px] shrink-0">
+            <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
+              <defs>
+                <linearGradient id="healthGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#06B6D4" />
+                  <stop offset="50%" stopColor="#7C3AED" />
+                  <stop offset="100%" stopColor="#EC4899" />
+                </linearGradient>
+                <filter id="healthGaugeGlow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <circle
+                cx="70"
+                cy="70"
+                r={gaugeRadius}
+                fill="none"
+                stroke="var(--line)"
+                strokeWidth="12"
+              />
+              <circle
+                cx="70"
+                cy="70"
+                r={gaugeRadius}
+                fill="none"
+                stroke="url(#healthGaugeGrad)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray={gaugeCirc}
+                strokeDashoffset={gaugeCirc * (1 - healthScore / 100)}
+                filter="url(#healthGaugeGlow)"
+                style={{ transition: 'stroke-dashoffset 900ms cubic-bezier(0.22,1,0.36,1)' }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[22px] sm:text-[26px] leading-none font-bold tracking-tight tabular-nums grad-text">
+                {healthScore}
+              </span>
+              <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mt-1">
+                / 100
+              </span>
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Sparkles size={14} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                <h2 className="text-xs sm:text-sm font-bold tracking-tight truncate text-slate-900 dark:text-slate-100">
+                  AI Business Health Score
+                </h2>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 shrink-0 ${healthStatus.textCls}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${healthStatus.dot}`} />
+                {healthStatus.label}
+              </span>
+            </div>
+            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+              {healthStatus.text}
+            </p>
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-2">
+              {healthFactors.map((f) => (
+                <div key={f.label} title={f.hint}>
+                  <div className="flex items-center justify-between gap-1.5 text-[9.5px] sm:text-[10px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{f.label}</span>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                      {f.value}%
+                    </span>
+                  </div>
+                  <div className="h-1 mt-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${healthStatus.bar}`}
+                      style={{
+                        width: `${f.value}%`,
+                        transition: 'width 800ms cubic-bezier(0.22,1,0.36,1)',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+              <button
+                type="button"
+                onClick={() => setHealthOpen((o) => !o)}
+                className="btn btn-grad !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
+              >
+                <Sparkles size={11} />
+                <span>{healthOpen ? 'Hide explanation' : 'Ask AI Copilot why'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('finance')}
+                className="btn !px-2.5 !py-1.5 !text-[10px] sm:!text-[11px]"
+              >
+                <span>Review finances</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {healthOpen && (
+          <div className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 p-2.5 space-y-1.5">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+              Why this score
+            </div>
+            {healthReasons.map((reason) => (
+              <div key={reason} className="flex items-start gap-2 text-[10.5px] text-slate-600 dark:text-slate-300">
+                <span className="mt-1.5 w-1 h-1 rounded-full bg-violet-500 shrink-0" />
+                <span>{reason}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

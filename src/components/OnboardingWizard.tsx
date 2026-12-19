@@ -116,7 +116,7 @@ export default function OnboardingWizard({
     <div className="w-full max-w-[680px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h2 className="text-xl font-extrabold tracking-tight grad-text">
             {modal ? 'Add New Business' : 'Set up your business workspace'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">

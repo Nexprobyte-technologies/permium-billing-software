@@ -1,17 +1,56 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* =========================================================
+   ShopiQ / Permium exact design tokens (from supplied HTML)
+   ========================================================= */
+:root {
+  --navy: #050b2e;
+  --blue: #2563eb;
+  --cyan: #06b6d4;
+  --violet: #7c3aed;
+  --pink: #ec4899;
+
+  /* light theme */
+  --bg: #eef2ff;
+  --bg2: #f8faff;
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface2: #ffffff;
+  --solid: #ffffff;
+  --text: #0b1233;
+  --muted: #5b6690;
+  --line: rgba(20, 30, 90, 0.13);
+  --input: #ffffff;
+  --soft: rgba(20, 30, 90, 0.04);
+  --soft2: rgba(20, 30, 90, 0.07);
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg: #050b2e;
+  --bg2: #0a123f;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface2: rgba(255, 255, 255, 0.1);
+  --solid: #0d163f;
+  --text: #f4f7ff;
+  --muted: #a7b2d8;
+  --line: rgba(255, 255, 255, 0.13);
+  --input: rgba(255, 255, 255, 0.08);
+  --soft: rgba(255, 255, 255, 0.04);
+  --soft2: rgba(255, 255, 255, 0.08);
+}
+
 @layer base {
   html {
-    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto,
+      "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
   }
 
   h1,
   h2,
   h3,
-  h4,
-  .font-display {
-    font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+  h4 {
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
 
   code,
@@ -21,24 +60,588 @@
   }
 }
 
+* {
+  box-sizing: border-box;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto,
+    "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--text) !important;
+  background-color: var(--bg) !important;
+  background-image:
+    radial-gradient(900px 600px at 92% -10%, rgba(124, 58, 237, 0.16) 0%, transparent 62%),
+    radial-gradient(820px 560px at -10% 4%, rgba(6, 182, 212, 0.13) 0%, transparent 60%),
+    linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* =========================================================
+   Exact component classes from the supplied HTML source
+   ========================================================= */
+.grad {
+  background: linear-gradient(92deg, #2563eb, #06b6d4 38%, #7c3aed 72%, #ec4899);
+}
+
+.grad-text {
+  background: linear-gradient(92deg, #38bdf8, #818cf8, #e879f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: 20px;
+}
+
+.glass-strong {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.input {
+  width: 100%;
+  background: var(--input);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+select.input option {
+  color: #111;
+}
+
+label.lbl {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--text);
+  transition: all 0.18s;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.btn-grad {
+  background: linear-gradient(92deg, #2563eb, #7c3aed 60%, #ec4899);
+  color: #fff;
+  border: none;
+  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.35);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text);
+  transition: 0.15s;
+  text-align: left;
+}
+
+.chip:hover {
+  border-color: #38bdf8;
+}
+
+.navitem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  transition: 0.15s;
+}
+
+.navitem:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.navitem.active {
+  color: #fff;
+  background: linear-gradient(92deg, rgba(37, 99, 235, 0.9), rgba(124, 58, 237, 0.9));
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+}
+
+.badge {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+table.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+table.tbl th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+table.tbl td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes growbar {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.bar {
+  transform-origin: bottom;
+  animation: growbar 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Shell glass (uses same surface/line tokens) */
+.sidebar-glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: 20px;
+}
+
+.header-glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: 16px;
+}
+
+.nav-active-grad {
+  color: #fff;
+  background: linear-gradient(92deg, rgba(37, 99, 235, 0.9), rgba(124, 58, 237, 0.9));
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+}
+
+.brand-grad {
+  background: linear-gradient(92deg, #2563eb, #06b6d4 38%, #7c3aed 72%, #ec4899);
+  color: #fff;
+}
+
+/* =========================================================
+   Map the app's Tailwind utilities onto the design tokens
+   (works in both light and dark because tokens swap)
+   ========================================================= */
+::selection {
+  background: rgba(124, 58, 237, 0.35);
+  color: inherit;
+}
+
+/* Surfaces */
+.bg-white {
+  background-color: var(--surface) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.bg-slate-50 {
+  background-color: var(--soft) !important;
+}
+
+.bg-slate-100 {
+  background-color: var(--soft2) !important;
+}
+
+.bg-slate-200 {
+  background-color: var(--soft2) !important;
+}
+
+.bg-slate-700,
+.bg-slate-800 {
+  background-color: var(--soft2) !important;
+}
+
+.bg-slate-950 {
+  background-color: var(--surface) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.bg-slate-800\/60,
+.bg-slate-800\/50 {
+  background-color: var(--soft) !important;
+}
+
+.bg-slate-900\/60,
+.bg-slate-900\/50 {
+  background-color: var(--surface) !important;
+}
+
+/* Card radius: match artifact 20px glass */
+.rounded-xl {
+  border-radius: 20px !important;
+}
+
+/* Text */
+.text-slate-900,
+.text-slate-800,
+.text-slate-700 {
+  color: var(--text) !important;
+}
+
+.text-slate-600,
+.text-slate-500 {
+  color: var(--muted) !important;
+}
+
+.text-slate-400 {
+  color: var(--muted) !important;
+  opacity: 0.85;
+}
+
+/* Keep slate-100/200/300 native so text on always-dark cards stays light */
+
+/* Borders & dividers */
+[class*="border-slate-"] {
+  border-color: var(--line) !important;
+}
+
+[class*="divide-slate-"] > :not(:last-child) {
+  border-color: var(--line) !important;
+}
+
+/* Buttons: gradient CTAs match .btn-grad */
+.bg-blue-600,
+.bg-indigo-600,
+.bg-violet-600 {
+  background-color: #2563eb !important;
+  background-image: linear-gradient(92deg, #2563eb, #7c3aed 60%, #ec4899) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.35) !important;
+}
+
+.bg-emerald-600 {
+  background-color: #059669 !important;
+  background-image: linear-gradient(92deg, #059669, #06b6d4) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+
+.bg-rose-600,
+.bg-red-600 {
+  background-color: #e11d48 !important;
+  background-image: linear-gradient(92deg, #e11d48, #ec4899) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+
+.bg-blue-600:hover,
+.bg-indigo-600:hover,
+.bg-violet-600:hover,
+.bg-emerald-600:hover,
+.bg-rose-600:hover,
+.bg-red-600:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.hover\:bg-blue-700:hover,
+.hover\:bg-indigo-700:hover,
+.hover\:bg-blue-600:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-slate-200:hover {
+  background-color: var(--surface2) !important;
+}
+
+.hover\:bg-slate-700:hover,
+.hover\:bg-slate-800:hover,
+.dark\:hover\:bg-slate-700:hover,
+.dark\:hover\:bg-slate-800:hover,
+.dark\:hover\:bg-slate-900:hover {
+  background-color: var(--surface2) !important;
+}
+
+.hover\:text-slate-900:hover,
+.hover\:text-slate-800:hover,
+.hover\:text-slate-200:hover,
+.dark\:hover\:text-slate-200:hover,
+.dark\:hover\:text-slate-100:hover {
+  color: var(--text) !important;
+}
+
+.hover\:text-blue-600:hover {
+  color: #38bdf8 !important;
+}
+
+/* Tinted chips/badges keep soft colored backgrounds in both themes */
+.bg-amber-50,
+.bg-yellow-50,
+.bg-orange-50,
+.bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+.bg-blue-50,
+.bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.14) !important;
+}
+
+.bg-indigo-50,
+.bg-violet-50,
+.bg-purple-50,
+.bg-indigo-100,
+.bg-violet-100 {
+  background-color: rgba(124, 58, 237, 0.14) !important;
+}
+
+.bg-emerald-50,
+.bg-green-50,
+.bg-emerald-100,
+.bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+.bg-teal-50,
+.bg-cyan-50,
+.bg-sky-50 {
+  background-color: rgba(6, 182, 212, 0.14) !important;
+}
+
+.bg-rose-50,
+.bg-red-50,
+.bg-pink-50,
+.bg-rose-100,
+.bg-red-100 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+/* Forms */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+select,
+textarea {
+  background-color: var(--input) !important;
+  background-image: none !important;
+  color: var(--text) !important;
+  border-color: var(--line) !important;
+  border-radius: 12px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted) !important;
+  opacity: 0.7;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22) !important;
+  outline: none !important;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #2563eb;
+}
+
+select option {
+  color: #111;
+}
+
+/* Scrollbars */
 .scrollthin::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 .scrollthin::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
-  border-radius: 999px;
+  background: rgba(129, 140, 248, 0.45);
+  border-radius: 99px;
 }
 
-/* Print layout for A4, A5, Thermal 80mm & 58mm invoices and barcode sheets */
+/* =========================================================
+   Responsive behaviour from the supplied HTML source
+   ========================================================= */
+@media (max-width: 767px) {
+  html,
+  body,
+  #root {
+    overflow-x: clip;
+    max-width: 100vw;
+  }
+
+  img,
+  canvas,
+  table {
+    max-width: 100%;
+  }
+
+  main {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  header .header-glass,
+  header.header-glass {
+    flex-wrap: wrap;
+  }
+
+  .btn,
+  .chip,
+  .navitem {
+    min-height: 44px;
+  }
+
+  .chip {
+    padding: 9px 13px;
+  }
+
+  h1 {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  main {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+}
+
+/* =========================================================
+   Print layout for A4, A5, Thermal 80mm & 58mm invoices
+   ========================================================= */
 .print-area {
-  background: #ffffff;
-  color: #0f172a;
+  background: #ffffff !important;
+  color: #111111 !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.dark .print-area .bg-white {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.dark .print-area .bg-slate-50 {
+  background-color: #f8fafc !important;
+}
+
+.dark .print-area .bg-slate-100 {
+  background-color: #f1f5f9 !important;
+}
+
+.dark .print-area [class*="border-slate-"] {
+  border-color: #e2e8f0 !important;
+}
+
+.dark .print-area .text-slate-900,
+.dark .print-area .text-slate-800,
+.dark .print-area .text-slate-700,
+.dark .print-area .text-slate-600,
+.dark .print-area .text-slate-500,
+.dark .print-area .text-slate-400 {
+  color: #334155 !important;
+  opacity: 1 !important;
 }
 
 .print-area[data-paper="A4"] {
@@ -66,8 +669,10 @@
     margin: 10mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
+    background-image: none !important;
     color: #000000 !important;
   }
 
