@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   Barcode,
@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   FileText,
+  Package,
   Pencil,
   Plus,
   ShieldAlert,
@@ -24,6 +25,7 @@ import {
   generateClientBarcode,
 } from '../lib/billing';
 import type { BusinessWorkspace, Product, RoleName } from '../types';
+import BarcodeLabelModal from './BarcodeLabelModal';
 
 interface InventoryViewProps {
   workspace: BusinessWorkspace;
@@ -133,17 +135,20 @@ export function InventoryView({
   const [paperSize, setPaperSize] = useState<'A4' | 'A5' | 'Thermal'>('A4');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState({
     name: '',
     sku: '',
     barcode: '',
+    altBarcodes: '',
     hsn: '',
     cat: 'Electronics',
     buy: '',
     sell: '',
     gst: profile.taxMode === 'NON-GST' ? '0' : '18',
     stock: '',
+    image: '',
   });
   const [showBarcodePreview, setShowBarcodePreview] = useState(false);
   const [barcodeModalProduct, setBarcodeModalProduct] = useState<Product | null>(null);
@@ -187,15 +192,39 @@ export function InventoryView({
     return products.filter((p) => {
       if (categoryFilter !== 'All' && p.cat !== categoryFilter) return false;
       if (!q) return true;
-      return `${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(q);
+      return `${p.name} ${p.sku} ${p.barcode} ${(p.altBarcodes || []).join(' ')}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [products, categoryFilter, search]);
 
+  const allFilteredSelected =
+    filteredProducts.length > 0 && filteredProducts.every((p) => selectedIds.includes(p.id));
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredProducts.map((p) => p.id));
+    }
+  };
+
   const duplicateBarcodeProduct = useMemo(() => {
-    const code = form.barcode.trim();
-    if (!code) return undefined;
-    return products.find((p) => p.barcode === code && (!editing || p.id !== editing.id));
-  }, [form.barcode, products, editing]);
+    const codes = [
+      form.barcode.trim(),
+      ...form.altBarcodes.split(/[\n,;|]+/).map((c) => c.trim()),
+    ].filter(Boolean);
+    if (codes.length === 0) return undefined;
+    return products.find(
+      (p) =>
+        (!editing || p.id !== editing.id) &&
+        codes.some(
+          (code) =>
+            p.barcode.toLowerCase() === code.toLowerCase() ||
+            (p.altBarcodes || []).some((alt) => alt.toLowerCase() === code.toLowerCase()),
+        ),
+    );
+  }, [form.barcode, form.altBarcodes, products, editing]);
 
   const stockStats = useMemo(() => {
     const costValue = products.reduce((sum, p) => sum + p.stock * p.buy, 0);
@@ -211,13 +240,27 @@ export function InventoryView({
       name: '',
       sku: '',
       barcode: '',
+      altBarcodes: '',
       hsn: '',
       cat: 'Electronics',
       buy: '',
       sell: '',
       gst: profile.taxMode === 'NON-GST' ? '0' : '18',
       stock: '',
+      image: '',
     });
+  };
+
+  const handleProductImageChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setForm((prev) => ({ ...prev, image: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleEditStart = (prod: Product) => {
@@ -227,12 +270,14 @@ export function InventoryView({
       name: prod.name,
       sku: prod.sku,
       barcode: prod.barcode,
+      altBarcodes: (prod.altBarcodes || []).join(', '),
       hsn: prod.hsn,
       cat: prod.cat,
       buy: String(prod.buy),
       sell: String(prod.sell),
       gst: String(prod.gst),
       stock: String(prod.stock),
+      image: prod.image || '',
     });
   };
 
@@ -250,13 +295,22 @@ export function InventoryView({
       const payload = {
         name: form.name.trim(),
         sku: form.sku.trim(),
-        barcode: form.barcode.trim() || generateClientBarcode(products.map((p) => p.barcode)),
+        barcode:
+          form.barcode.trim() ||
+          generateClientBarcode(
+            products.flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]),
+          ),
+        altBarcodes: form.altBarcodes
+          .split(/[\n,;|]+/)
+          .map((c) => c.trim())
+          .filter(Boolean),
         hsn: form.hsn.trim() || '—',
         cat: form.cat,
         buy: Number(form.buy) || 0,
         sell: Number(form.sell) || 0,
         gst: Number(form.gst) || 0,
         stock: Number(form.stock) || 0,
+        image: form.image,
       };
       if (editing) {
         const res = await api.updateProduct(profile.id, editing.id, payload);
@@ -291,6 +345,49 @@ export function InventoryView({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleBulkDelete = async () => {
+    if (!canEdit) {
+      notify('Current role cannot delete inventory');
+      return;
+    }
+    if (selectedIds.length === 0) {
+      notify('Select at least one product to delete');
+      return;
+    }
+    setBusy(true);
+    let lastBusiness: BusinessWorkspace | undefined;
+    let removed = 0;
+    const deletedIds: number[] = [];
+    const failedIds: number[] = [];
+    for (const id of selectedIds) {
+      try {
+        const res = await api.deleteProduct(profile.id, id);
+        lastBusiness = res.business;
+        removed += 1;
+        deletedIds.push(id);
+      } catch {
+        failedIds.push(id);
+      }
+    }
+    if (lastBusiness) {
+      onUpdateWorkspace(lastBusiness);
+    }
+    setSelectedIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+    if (editing && deletedIds.includes(editing.id)) {
+      resetForm();
+    }
+    if (removed > 0) {
+      notify(
+        failedIds.length > 0
+          ? `Deleted ${removed} product(s), ${failedIds.length} failed`
+          : `Deleted ${removed} product(s)`,
+      );
+    } else {
+      notify('Failed to delete selected products');
+    }
+    setBusy(false);
   };
 
   const handleAdjustStock = async (prod: Product, delta: number) => {
@@ -576,7 +673,7 @@ export function InventoryView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="inventory-page space-y-5">
       {!canEdit && (
         <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5 text-sm text-amber-800 dark:text-amber-300 flex items-center gap-2">
           <ShieldAlert size={16} className="shrink-0" />
@@ -597,7 +694,7 @@ export function InventoryView({
             setUploadHint('');
             setUploadOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition"
+          className="inv-primary-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition"
         >
           <Upload size={16} /> Upload Invoice to Add Products
         </button>
@@ -746,10 +843,46 @@ export function InventoryView({
 
         <div className="mt-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
           <label
+            htmlFor="product-image-input"
+            className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+          >
+            Product image (optional)
+          </label>
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+            <input
+              id="product-image-input"
+              type="file"
+              accept="image/*"
+              onChange={handleProductImageChange}
+              className="w-full sm:max-w-xs px-3 py-2 rounded-lg border border-slate-200 text-xs"
+            />
+            {form.image ? (
+              <div className="flex items-center gap-2">
+                <img
+                  src={form.image}
+                  alt="Product preview"
+                  className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, image: '' }))}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:text-rose-600"
+                >
+                  Remove image
+                </button>
+              </div>
+            ) : (
+              <span className="text-xs text-slate-500">No image selected — product will still be added.</span>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <label
             htmlFor="barcode-input"
             className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
           >
-            Barcode (EAN-13)
+            Barcode (Code 128)
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
@@ -784,6 +917,22 @@ export function InventoryView({
             >
               <Eye size={15} /> Generate & Show Barcode
             </button>
+          </div>
+
+          <div className="mt-3">
+            <label
+              htmlFor="alt-barcode-input"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+            >
+              Alternate barcodes (comma separated, optional)
+            </label>
+            <input
+              id="alt-barcode-input"
+              value={form.altBarcodes}
+              onChange={(e) => setForm({ ...form, altBarcodes: e.target.value })}
+              placeholder="e.g. 8901234567890, OLD-SKU-001"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-slate-100"
+            />
           </div>
 
           {duplicateBarcodeProduct && (
@@ -829,7 +978,7 @@ export function InventoryView({
             type="button"
             disabled={busy || !canEdit}
             onClick={handleSaveProduct}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold"
+            className="inv-primary-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold"
           >
             {editing ? (
               <>
@@ -853,7 +1002,7 @@ export function InventoryView({
         </div>
       </section>
 
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+      <section className="inv-table-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <input
             value={search}
@@ -896,22 +1045,41 @@ export function InventoryView({
           >
             <Eye size={15} /> View Barcode Sheet
           </button>
+          <button
+            type="button"
+            disabled={busy || !canEdit || selectedIds.length === 0}
+            onClick={handleBulkDelete}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold"
+          >
+            <Trash2 size={15} /> Delete Selected
+            {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+          </button>
         </div>
 
         <div className="overflow-x-auto mt-4">
-          <table className="w-full text-sm min-w-[880px]">
+          <table className="w-full text-sm min-w-[1140px]">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th className="py-2 pr-3">Product</th>
-                <th className="py-2 pr-3">SKU / Barcode</th>
-                <th className="py-2 pr-3">HSN</th>
-                <th className="py-2 pr-3">Category</th>
-                <th className="py-2 pr-3">Buy</th>
-                <th className="py-2 pr-3">Sell</th>
-                <th className="py-2 pr-3">Margin</th>
-                <th className="py-2 pr-3">GST</th>
-                <th className="py-2 pr-3">Stock</th>
-                <th className="py-2 text-right">Actions</th>
+                <th className="w-10 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all products"
+                    className="w-4 h-4 cursor-pointer align-middle"
+                  />
+                </th>
+                <th className="text-center">Product Image</th>
+                <th>Product</th>
+                <th>SKU / Barcode</th>
+                <th>HSN</th>
+                <th>Category</th>
+                <th className="text-right">Buy</th>
+                <th className="text-right">Sell</th>
+                <th className="text-right">Margin</th>
+                <th className="text-right">GST</th>
+                <th className="text-right">Stock</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -925,7 +1093,35 @@ export function InventoryView({
                       low ? 'bg-rose-50/60 dark:bg-rose-950/20' : ''
                     }`}
                   >
-                    <td className="py-2.5 pr-3 font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(p.id)}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked
+                              ? [...prev, p.id]
+                              : prev.filter((id) => id !== p.id),
+                          )
+                        }
+                        aria-label={`Select ${p.name}`}
+                        className="w-4 h-4 cursor-pointer align-middle"
+                      />
+                    </td>
+                    <td className="text-center">
+                      {p.image ? (
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          className="w-14 h-14 rounded-xl object-cover border border-slate-600 bg-slate-800 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-14 h-14 rounded-xl border border-slate-600 bg-slate-800 flex items-center justify-center text-slate-400 mx-auto">
+                          <Package size={18} />
+                        </span>
+                      )}
+                    </td>
+                    <td className="font-semibold text-slate-900 dark:text-slate-100">
                       {p.name}
                       {p.lastSoldDays >= 60 && (
                         <span className="ml-2 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300">
@@ -933,21 +1129,46 @@ export function InventoryView({
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs">
-                      <div className="text-slate-800 dark:text-slate-200">{p.sku}</div>
-                      <div className="text-slate-500 dark:text-slate-400">{p.barcode}</div>
+                    <td>
+                      <div className="text-[11px] font-mono text-slate-400 dark:text-slate-300">
+                        {p.sku}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBarcodeModalProduct(p)}
+                        title={`View or download barcode ${p.barcode}`}
+                        aria-label={`View or download barcode for ${p.name}`}
+                        className="inv-barcode-thumb"
+                      >
+                        {p.barcode ? (
+                          <span className="inv-barcode-bars">
+                            {barcodeBars(p.barcode).map((flexGrow, idx) => (
+                              <span
+                                key={idx}
+                                style={{
+                                  flexGrow,
+                                  backgroundColor: idx % 2 === 0 ? '#000000' : '#ffffff',
+                                  minWidth: 1,
+                                }}
+                              />
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold">No barcode</span>
+                        )}
+                      </button>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs text-slate-600 dark:text-slate-300">
+                    <td className="font-mono text-xs text-slate-600 dark:text-slate-300">
                       {p.hsn}
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{p.cat}</td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="text-slate-600 dark:text-slate-300">{p.cat}</td>
+                    <td className="text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                       {formatINR(p.buy)}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                    <td className="text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
                       {formatINR(p.sell)}
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="text-right">
                       <span
                         className={`px-2 py-0.5 rounded border text-xs font-mono font-semibold ${
                           margin >= 30
@@ -958,8 +1179,8 @@ export function InventoryView({
                         {margin}%
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs">{p.gst}%</td>
-                    <td className="py-2.5 pr-3">
+                    <td className="text-right font-mono text-xs">{p.gst}%</td>
+                    <td className="text-right">
                       <span
                         className={`px-2 py-0.5 rounded border text-xs font-mono font-semibold ${
                           low
@@ -971,7 +1192,7 @@ export function InventoryView({
                         {low ? ' · LOW' : ''}
                       </span>
                     </td>
-                    <td className="py-2.5 text-right whitespace-nowrap space-x-1">
+                    <td className="text-right whitespace-nowrap space-x-1">
                       <button
                         type="button"
                         disabled={!canEdit}
@@ -980,24 +1201,6 @@ export function InventoryView({
                         className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
                       >
                         <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Show barcode for ${p.name}`}
-                        onClick={() => setBarcodeModalProduct(p)}
-                        className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        <Barcode size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canEdit || busy}
-                        aria-label={`Adjust stock ${p.name}`}
-                        title="Add 10 units"
-                        onClick={() => handleAdjustStock(p, 10)}
-                        className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-                      >
-                        +10
                       </button>
                       <button
                         type="button"
@@ -1331,188 +1534,18 @@ export function InventoryView({
         </div>
       )}
 
-      {barcodeModalProduct && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 overflow-y-auto py-8 px-3"
-          onClick={() => setBarcodeModalProduct(null)}
-        >
-          <div
-            className="min-h-full flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-full max-w-[460px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-lg text-slate-900 dark:text-slate-100">
-                    {barcodeModalProduct.name}
-                  </h2>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
-                    Price {formatINR(barcodeModalProduct.sell)} · Stock {barcodeModalProduct.stock}{' '}
-                    {barcodeModalProduct.unit}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close barcode"
-                  onClick={() => setBarcodeModalProduct(null)}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="mt-4">
-                <BarcodeGraphic code={barcodeModalProduct.barcode} large />
-              </div>
-
-              <div className="flex flex-wrap gap-2 mt-4">
-                <button
-                  type="button"
-                  onClick={() => copySingleBarcode(barcodeModalProduct.barcode)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold"
-                >
-                  <Copy size={15} /> Copy Barcode
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadBarcodePng(
-                      barcodeModalProduct.barcode,
-                      barcodeModalProduct.name,
-                    )
-                  }
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200"
-                >
-                  <Download size={15} /> Download Barcode
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {sheetOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 overflow-y-auto py-8 px-3"
-          onClick={() => setSheetOpen(false)}
-        >
-          <div
-            className="min-h-full flex items-start sm:items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-full max-w-[920px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6">
-              <div className="no-print flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-lg text-slate-900 dark:text-slate-100">
-                    Barcode Sheet
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {products.length} product(s) in this business
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close barcode sheet"
-                  onClick={() => setSheetOpen(false)}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="no-print flex flex-wrap items-center gap-2 mt-4">
-                <label
-                  htmlFor="barcode-paper"
-                  className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-                >
-                  Paper size
-                </label>
-                <select
-                  id="barcode-paper"
-                  value={paperSize}
-                  onChange={(e) => setPaperSize(e.target.value as 'A4' | 'A5' | 'Thermal')}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                >
-                  <option value="A4">A4</option>
-                  <option value="A5">A5</option>
-                  <option value="Thermal">Thermal 80mm</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={downloadBarcodeSheetPng}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                >
-                  <Download size={14} /> Download Barcode Sheet
-                </button>
-                <button
-                  type="button"
-                  onClick={copyAllBarcodes}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                >
-                  <Copy size={14} /> Copy All Barcodes
-                </button>
-              </div>
-
-              <div
-                className="print-area mt-4 rounded-xl p-5 bg-white text-slate-900 border border-slate-200 mx-auto"
-                data-paper={paperSize}
-              >
-                <div className="flex items-center gap-3 pb-3 border-b-2 border-indigo-600">
-                  {profile.logo && (
-                    <img
-                      src={profile.logo}
-                      alt={`${profile.brandName} logo`}
-                      className="w-11 h-11 rounded-lg object-cover shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="font-bold text-lg text-slate-900 truncate">
-                      {profile.brandName}
-                    </div>
-                    <div className="text-xs text-slate-500 break-words">
-                      {[
-                        profile.gstin ? `GSTIN ${profile.gstin}` : '',
-                        profile.address,
-                        profile.state,
-                        profile.phone ? `Phone: ${profile.phone}` : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-xs font-semibold text-slate-600 mt-3 flex items-center gap-1.5">
-                  <FileText size={13} /> Barcode Sheet · {products.length} product(s)
-                </div>
-
-                {products.length === 0 ? (
-                  <p className="text-sm text-slate-500 mt-4">No products in this business.</p>
-                ) : (
-                  <div className="grid sm:grid-cols-2 gap-3 mt-3">
-                    {products.map((p) => (
-                      <div key={p.id} className="p-3 rounded-lg border border-slate-200">
-                        <div className="font-semibold text-sm text-slate-900">{p.name}</div>
-                        <div className="text-xs font-mono text-slate-500 mt-0.5">
-                          {formatINR(p.sell)}
-                        </div>
-                        <div className="mt-2">
-                          {p.barcode ? (
-                            <BarcodeGraphic code={p.barcode} />
-                          ) : (
-                            <div className="text-xs font-semibold text-amber-600">
-                              No barcode — use Generate Barcode for All Products.
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+      {(barcodeModalProduct || sheetOpen) && (
+        <BarcodeLabelModal
+          products={products}
+          business={workspace}
+          singleProduct={barcodeModalProduct}
+          bulkMode={sheetOpen && !barcodeModalProduct}
+          notify={notify}
+          onClose={() => {
+            setBarcodeModalProduct(null);
+            setSheetOpen(false);
+          }}
+        />
       )}
     </div>
   );

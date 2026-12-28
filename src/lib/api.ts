@@ -170,12 +170,14 @@ export const api = {
       name: string;
       sku: string;
       barcode: string;
+      altBarcodes?: string[];
       hsn: string;
       cat: string;
       buy: number;
       sell: number;
       gst: number;
       stock: number;
+      image?: string;
     }
   ) {
     return request<{ product: Product; business: BusinessWorkspace }>(
@@ -191,12 +193,14 @@ export const api = {
       name: string;
       sku: string;
       barcode: string;
+      altBarcodes?: string[];
       hsn: string;
       cat: string;
       buy: number;
       sell: number;
       gst: number;
       stock: number;
+      image?: string;
     }
   ) {
     return request<{ product: Product; business: BusinessWorkspace }>(

@@ -5,6 +5,27 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { allocateId, createDefaultRolePermissions, readStore, saveStore } from './server/db.ts';
 import {
+  defaultHardwareSettings,
+  normalizeAltBarcodes,
+  normalizeBarcodeValue,
+  normalizeHardwareSettings,
+} from './server/hardware.ts';
+
+function findBarcodeConflict(
+  products: Array<{ id: number; barcode: string; altBarcodes?: string[] }>,
+  code: string,
+  excludeId?: number,
+): { id: number } | undefined {
+  const needle = code.trim().toLowerCase();
+  if (!needle) return undefined;
+  return products.find(
+    (p) =>
+      p.id !== excludeId &&
+      (String(p.barcode || '').trim().toLowerCase() === needle ||
+        (p.altBarcodes || []).some((alt) => alt.trim().toLowerCase() === needle)),
+  );
+}
+import {
   hashPassword,
   parseRoleHeader,
   requireAuth,
@@ -115,6 +136,43 @@ function sanitizeLines(rawLines: unknown): InvoiceLine[] {
     .filter((l) => Number.isFinite(l.pid) && l.pid > 0);
 }
 
+const TRANSLATE_LANG_CODES: Record<string, string> = {
+  Tamil: 'ta',
+  Hindi: 'hi',
+  Telugu: 'te',
+  Malayalam: 'ml',
+  Kannada: 'kn',
+  Marathi: 'mr',
+  Bengali: 'bn',
+  Gujarati: 'gu',
+  Punjabi: 'pa',
+  Odia: 'or',
+  Assamese: 'as',
+  Urdu: 'ur',
+};
+
+const translateCache = new Map<string, string>();
+
+async function googleTranslateText(text: string, target: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${target}&dt=t&q=${encodeURIComponent(text)}`;
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return '';
+    const data = (await response.json()) as unknown[];
+    const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+    return segments
+      .map((segment) => (Array.isArray(segment) ? String(segment[0] ?? '') : ''))
+      .join('')
+      .trim();
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
@@ -122,6 +180,45 @@ async function startServer() {
   // Healthcheck
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'ShopiQ' });
+  });
+
+  // --- Language translation fallback ---
+  app.post('/api/translate', async (req, res) => {
+    const body = (req.body || {}) as { language?: unknown; texts?: unknown };
+    const language = String(body.language || '');
+    const target = TRANSLATE_LANG_CODES[language];
+    const rawTexts = Array.isArray(body.texts) ? body.texts : [];
+    const texts = Array.from(
+      new Set(
+        rawTexts
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0 && item.length <= 180),
+      ),
+    ).slice(0, 120);
+    if (!target || texts.length === 0) {
+      res.json({ translations: {} });
+      return;
+    }
+    const translations: Record<string, string> = {};
+    let nextIndex = 0;
+    const workerCount = Math.min(5, texts.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextIndex < texts.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const text = texts[index];
+        const cacheKey = `${target}:${text}`;
+        let translated = translateCache.get(cacheKey) || '';
+        if (!translated) {
+          translated = await googleTranslateText(text, target);
+          if (translated) translateCache.set(cacheKey, translated);
+        }
+        if (translated) translations[text] = translated;
+      }
+    });
+    await Promise.all(workers);
+    res.json({ translations });
   });
 
   // --- Auth Routes ---
@@ -313,6 +410,7 @@ async function startServer() {
       invoiceTemplate: 'Premium Gradient' as InvoiceTemplateName,
       rolePermissions: createDefaultRolePermissions(),
       revenue: 0,
+      hardware: defaultHardwareSettings(),
     };
 
     const workspace: BusinessWorkspace = {
@@ -449,6 +547,9 @@ async function startServer() {
       };
       ws.profile.rolePermissions = nextMatrix;
     }
+    if (body.hardware !== undefined) {
+      ws.profile.hardware = normalizeHardwareSettings(body.hardware);
+    }
 
     saveStore(store);
     res.json({ business: ws });
@@ -469,13 +570,21 @@ async function startServer() {
     if (!name) return void res.status(400).json({ error: 'Product name is required.' });
 
     const id = allocateId(store);
-    const existingCodes = ws.products.map((p) => p.barcode);
-    const barcode = String(body.barcode || '').trim() || generateUniqueBarcode(existingCodes);
+    const existingCodes = ws.products.flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
+    const barcode = normalizeBarcodeValue(body.barcode) || generateUniqueBarcode(existingCodes);
+    const altBarcodes = normalizeAltBarcodes(body.altBarcodes).filter(
+      (code) => code.toLowerCase() !== barcode.toLowerCase(),
+    );
+    const conflict = [barcode, ...altBarcodes].find((code) => findBarcodeConflict(ws.products, code));
+    if (conflict) {
+      return void res.status(409).json({ error: `Barcode "${conflict}" already belongs to another product.` });
+    }
     const product = {
       id,
       name,
       sku: String(body.sku || '').trim() || `SKU-${String(id).padStart(4, '0')}`,
       barcode,
+      altBarcodes,
       hsn: String(body.hsn || '').trim() || '—',
       cat: String(body.cat || 'Electronics').trim() || 'Electronics',
       buy: Math.max(0, Number(body.buy) || 0),
@@ -486,6 +595,7 @@ async function startServer() {
       sold30: 0,
       lastSoldDays: 0,
       unit: String(body.unit || 'pc').trim() || 'pc',
+      ...(String(body.image || '').trim() ? { image: String(body.image || '').trim() } : {}),
     };
     ws.products.unshift(product);
     saveStore(store);
@@ -510,15 +620,31 @@ async function startServer() {
     const name = body.name !== undefined ? String(body.name || '').trim() : current.name;
     if (!name) return void res.status(400).json({ error: 'Product name is required.' });
 
-    const existingCodes = ws.products.filter((p) => p.id !== pid).map((p) => p.barcode);
+    const existingCodes = ws.products
+      .filter((p) => p.id !== pid)
+      .flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
+    const nextBarcode =
+      body.barcode !== undefined
+        ? normalizeBarcodeValue(body.barcode) || generateUniqueBarcode(existingCodes)
+        : current.barcode;
+    const nextAltBarcodes =
+      body.altBarcodes !== undefined
+        ? normalizeAltBarcodes(body.altBarcodes).filter(
+            (code) => code.toLowerCase() !== nextBarcode.toLowerCase(),
+          )
+        : current.altBarcodes || [];
+    const conflict = [nextBarcode, ...nextAltBarcodes].find((code) =>
+      findBarcodeConflict(ws.products, code, pid),
+    );
+    if (conflict) {
+      return void res.status(409).json({ error: `Barcode "${conflict}" already belongs to another product.` });
+    }
     const updated = {
       ...current,
       name,
       sku: body.sku !== undefined ? String(body.sku || '').trim() || current.sku : current.sku,
-      barcode:
-        body.barcode !== undefined
-          ? String(body.barcode || '').trim() || generateUniqueBarcode(existingCodes)
-          : current.barcode,
+      barcode: nextBarcode,
+      altBarcodes: nextAltBarcodes,
       hsn: body.hsn !== undefined ? String(body.hsn || '').trim() || '—' : current.hsn,
       cat: body.cat !== undefined ? String(body.cat || '').trim() || current.cat : current.cat,
       buy: body.buy !== undefined ? Math.max(0, Number(body.buy) || 0) : current.buy,
@@ -527,6 +653,10 @@ async function startServer() {
       stock: body.stock !== undefined ? Math.max(0, Number(body.stock) || 0) : current.stock,
       reorder: body.reorder !== undefined ? Math.max(0, Number(body.reorder) || 0) : current.reorder,
       unit: body.unit !== undefined ? String(body.unit || '').trim() || current.unit : current.unit,
+      image:
+        body.image !== undefined
+          ? String(body.image || '').trim() || undefined
+          : current.image,
     };
     ws.products[idx] = updated;
     saveStore(store);
@@ -575,13 +705,17 @@ async function startServer() {
       const sell = Math.max(0, Number(row.sell) || buy);
       const gst = Math.max(0, Number(row.gst) || 0);
       const cat = String(row.cat || 'General').trim() || 'General';
-      const rawBarcode = String(row.barcode || '').trim();
+      const rawBarcode = normalizeBarcodeValue(row.barcode);
 
       const existingIdx = ws.products.findIndex(
         (p) => p.name.toLowerCase() === name.toLowerCase()
       );
       if (existingIdx >= 0) {
         const cur = ws.products[existingIdx];
+        const barcode =
+          rawBarcode && !findBarcodeConflict(ws.products, rawBarcode, cur.id)
+            ? rawBarcode
+            : cur.barcode;
         ws.products[existingIdx] = {
           ...cur,
           stock: cur.stock + qty,
@@ -589,18 +723,35 @@ async function startServer() {
           sell: sell || cur.sell,
           gst,
           cat,
-          barcode: rawBarcode || cur.barcode,
+          barcode,
         };
         updated += 1;
         duplicateNames.push(name);
       } else {
         const pid = allocateId(store);
-        const barcode = rawBarcode || generateUniqueBarcode(ws.products.map((p) => p.barcode));
+        const rawCodes = ws.products.flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
+        // Reuse the product that already owns this barcode instead of creating a duplicate.
+        const barcodeExisting = rawBarcode
+          ? findBarcodeConflict(ws.products, rawBarcode)
+          : undefined;
+        if (barcodeExisting) {
+          const existing = ws.products.find((p) => p.id === barcodeExisting.id)!;
+          existing.stock += qty;
+          existing.buy = buy || existing.buy;
+          existing.sell = sell || existing.sell;
+          existing.gst = gst;
+          existing.cat = cat;
+          updated += 1;
+          duplicateNames.push(existing.name);
+          continue;
+        }
+        const barcode = rawBarcode || generateUniqueBarcode(rawCodes);
         ws.products.unshift({
           id: pid,
           name,
           sku: `SKU-${String(pid).padStart(4, '0')}`,
           barcode,
+          altBarcodes: [],
           hsn: '—',
           cat,
           buy,

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { BusinessWorkspace, RolePermissionsMatrix, StoreData } from './types.ts';
+import { normalizeHardwareSettings } from './hardware.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.join(DATA_DIR, 'billing-store.json');
@@ -71,6 +72,14 @@ export function readStore(): StoreData {
           ? (parsed as { workspaces: BusinessWorkspace[] }).workspaces
           : [],
     };
+    // Safe in-memory migration: fill hardware defaults for older profiles.
+    for (const ws of cachedStore.businesses) {
+      if (ws?.profile && !ws.profile.hardware) {
+        ws.profile.hardware = normalizeHardwareSettings(undefined);
+      } else if (ws?.profile?.hardware) {
+        ws.profile.hardware = normalizeHardwareSettings(ws.profile.hardware);
+      }
+    }
     return cachedStore;
   } catch {
     cachedStore = emptyStore();

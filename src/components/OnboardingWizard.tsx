@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { ArrowRight, Check, Moon, Store, Sun, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { SHOPIQ_LOGO } from '../lib/brand';
 import { GST_RATES, INDIAN_STATES } from '../lib/billing';
@@ -11,6 +11,8 @@ interface OnboardingWizardProps {
   initialOwner?: string;
   initialPhone?: string;
   initialEmail?: string;
+  dark?: boolean;
+  onToggleDark?: () => void;
   onClose?: () => void;
   onCreated: (business: BusinessWorkspace) => void;
   notify: (msg: string) => void;
@@ -22,6 +24,8 @@ export default function OnboardingWizard({
   initialOwner = '',
   initialPhone = '',
   initialEmail = '',
+  dark = true,
+  onToggleDark,
   onClose,
   onCreated,
   notify,
@@ -114,7 +118,7 @@ export default function OnboardingWizard({
   };
 
   const cardContent = (
-    <div className="w-full max-w-[680px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+    <div className="onboarding-card w-full max-w-[680px] p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold tracking-tight grad-text">
@@ -124,16 +128,29 @@ export default function OnboardingWizard({
             Step {step} of 3 · Each business starts empty and stays isolated.
           </p>
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close setup"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X size={16} />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {onToggleDark && (
+            <button
+              type="button"
+              onClick={onToggleDark}
+              aria-label="Switch colour theme"
+              title="Switch colour theme"
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              {dark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close setup"
+              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 mt-4">
@@ -398,7 +415,7 @@ export default function OnboardingWizard({
           <button
             type="button"
             onClick={() => setStep((s) => s - 1)}
-            className="px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="onboarding-ghost-btn px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold"
           >
             Back
           </button>
@@ -407,7 +424,7 @@ export default function OnboardingWizard({
           <button
             type="button"
             onClick={handleContinue}
-            className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+            className="onboarding-primary-btn ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-semibold"
           >
             <span>Continue</span>
             <ArrowRight size={15} />
@@ -418,7 +435,7 @@ export default function OnboardingWizard({
               type="button"
               disabled={saving}
               onClick={() => submitWizard(true)}
-              className="px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="onboarding-ghost-btn px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold"
             >
               Skip product
             </button>
@@ -426,7 +443,7 @@ export default function OnboardingWizard({
               type="button"
               disabled={saving}
               onClick={() => submitWizard(false)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
+              className="onboarding-primary-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-lg disabled:opacity-60 text-white text-sm font-semibold"
             >
               <Check size={15} />
               <span>{saving ? 'Creating...' : 'Finish & open dashboard'}</span>
@@ -440,7 +457,7 @@ export default function OnboardingWizard({
   if (modal) {
     return (
       <div
-        className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 p-4 flex items-center justify-center"
+        className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 p-4 flex items-start sm:items-center justify-center"
         onClick={onClose}
       >
         <div onClick={(e) => e.stopPropagation()} className="w-full max-w-[680px]">
@@ -451,18 +468,70 @@ export default function OnboardingWizard({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 px-4 py-10 flex flex-col items-center">
-      <div className="w-full max-w-[680px] mb-5 flex items-center gap-3">
-        <img
-          src={SHOPIQ_LOGO}
-          alt="ShopiQ logo"
-          className="w-12 h-12 rounded-2xl object-cover"
-        />
-        <div className="font-black text-2xl">
-          Shop<span className="grad-text">iQ</span>
-        </div>
+    <div className="onboarding-page min-h-screen px-4 py-10 flex flex-col items-center">
+      <div className="onboarding-wrap w-full max-w-6xl">
+        <aside className="onboarding-art">
+          <div className="flex items-center gap-3">
+            <img
+              src={SHOPIQ_LOGO}
+              alt="ShopiQ logo"
+              className="w-12 h-12 rounded-2xl object-cover"
+            />
+            <div
+              className="font-bold text-2xl"
+              style={{ fontFamily: 'Poppins, Inter, sans-serif' }}
+            >
+              Shop<span className="grad-text">iQ</span>
+            </div>
+          </div>
+
+          <div className="mt-8 flex items-center gap-3">
+            <span
+              className="w-14 h-14 rounded-2xl flex items-center justify-center"
+              style={{ background: 'rgba(0,194,255,.16)', border: '1px solid rgba(34,211,238,.35)' }}
+            >
+              <Store size={26} color="#22D3EE" />
+            </span>
+            <h1 className="text-[clamp(24px,3.4vw,34px)] leading-tight">
+              Set up your <span className="grad-text">business workspace</span>
+            </h1>
+          </div>
+
+          <p className="mt-4 text-sm leading-relaxed max-w-md" style={{ color: '#C7D2FE' }}>
+            Add your business details, tax mode and first product. Each business starts
+            empty and stays isolated.
+          </p>
+
+          <div className="mt-7">
+            {[
+              'Business details & logo',
+              'Tax mode, GSTIN & address',
+              'First catalog product',
+            ].map((label, idx) => (
+              <div key={label} className="onboarding-step-chip">
+                <span className="auth-feature-check" style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#4ADE80',
+                  background: 'rgba(34,197,94,.18)',
+                  border: '1px solid rgba(74,222,128,.35)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}>
+                  {idx + 1}
+                </span>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        <div className="flex justify-center lg:justify-start">{cardContent}</div>
       </div>
-      {cardContent}
     </div>
   );
 }

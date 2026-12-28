@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "site:fetch": "node site/fetch-site.mjs",
     "site": "node site/server.mjs",
+    "print-bridge": "node tools/print-bridge/server.mjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },

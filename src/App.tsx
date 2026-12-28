@@ -6,12 +6,15 @@ import {
   setSessionToken,
 } from './lib/api';
 import { NON_STOCK_DOC_TYPES, todayIso } from './lib/billing';
+import { applyLanguage, getStoredLanguage } from './lib/i18n';
 import AICopilotView from './components/AICopilotView';
 import AuthScreen from './components/AuthScreen';
 import { AutomatedInvoicingView } from './components/AutomatedInvoicingView';
 import BillingView from './components/BillingView';
 import { CustomersView } from './components/CustomersView';
 import DashboardView from './components/DashboardView';
+import DiagnosticsView from './components/DiagnosticsView';
+import HardwareView from './components/HardwareView';
 import { FinanceView } from './components/FinanceView';
 import { GstReportsView } from './components/GstReportsView';
 import { InventoryView } from './components/InventoryView';
@@ -31,7 +34,16 @@ import type {
 } from './types';
 
 export default function App() {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem('shopiq.theme');
+      if (stored) return stored === 'dark';
+    } catch {
+      // Ignore storage restrictions
+    }
+    return true;
+  });
+  const [language, setLanguage] = useState(() => getStoredLanguage());
   const [user, setUser] = useState<PublicUser | null>(null);
   const [activeRole, setActiveRole] = useState<RoleName>(() => getActiveRole());
   const [businesses, setBusinesses] = useState<BusinessWorkspace[]>([]);
@@ -48,7 +60,16 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    try {
+      window.localStorage.setItem('shopiq.theme', dark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage restrictions
+    }
   }, [dark]);
+
+  useEffect(() => {
+    applyLanguage(language);
+  }, [language]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -227,6 +248,8 @@ export default function App() {
       <AuthScreen
         dark={dark}
         onToggleDark={() => setDark((d) => !d)}
+        language={language}
+        onLanguageChange={setLanguage}
         onAuthenticated={handleAuthenticated}
       />
     );
@@ -240,6 +263,8 @@ export default function App() {
           initialOwner={user.name}
           initialPhone={user.mobile}
           initialEmail={user.email}
+          dark={dark}
+          onToggleDark={() => setDark((d) => !d)}
           onCreated={handleBusinessCreated}
           notify={notify}
         />
@@ -257,6 +282,8 @@ export default function App() {
       <LayoutShell
         dark={dark}
         onToggleDark={() => setDark((d) => !d)}
+        language={language}
+        onLanguageChange={setLanguage}
         user={user}
         activeRole={activeRole}
         onChangeRole={handleRoleChange}
@@ -289,6 +316,8 @@ export default function App() {
             onUpdateWorkspace={handleUpdateWorkspace}
             onPreviewInvoice={setPreviewInvoice}
             notify={notify}
+            cashierName={user.name}
+            onNavigate={handleNavigate}
           />
         )}
 
@@ -361,6 +390,24 @@ export default function App() {
 
         {view === 'ai' && <AICopilotView workspace={activeWorkspace} />}
 
+        {view === 'hardware' && (
+          <HardwareView
+            workspace={activeWorkspace}
+            activeRole={activeRole}
+            onUpdateWorkspace={handleUpdateWorkspace}
+            notify={notify}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {view === 'diagnostics' && (
+          <DiagnosticsView
+            workspace={activeWorkspace}
+            notify={notify}
+            onNavigate={handleNavigate}
+          />
+        )}
+
         {view === 'gst' && (
           <GstReportsView workspace={activeWorkspace} activeRole={activeRole} />
         )}
@@ -384,6 +431,8 @@ export default function App() {
           initialOwner={user.name}
           initialPhone={user.mobile}
           initialEmail={user.email}
+          dark={dark}
+          onToggleDark={() => setDark((d) => !d)}
           onClose={() => setAddBizOpen(false)}
           onCreated={handleBusinessCreated}
           notify={notify}
@@ -395,6 +444,7 @@ export default function App() {
           invoice={previewInvoice}
           products={activeWorkspace.products}
           business={activeWorkspace.profile}
+          cashierName={user.name}
           onClose={() => setPreviewInvoice(null)}
           notify={notify}
         />

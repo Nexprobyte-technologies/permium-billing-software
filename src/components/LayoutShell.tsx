@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Bell,
   Bot,
@@ -14,6 +15,7 @@ import {
   Moon,
   Package,
   Plus,
+  Printer,
   ReceiptText,
   Search,
   Settings,
@@ -52,12 +54,16 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'finance', label: 'Finance & Expenses', icon: Wallet },
   { id: 'gst', label: 'GST Reports', icon: Landmark },
   { id: 'ai', label: 'AI Copilot', icon: Bot },
+  { id: 'hardware', label: 'Hardware / Devices', icon: Printer },
+  { id: 'diagnostics', label: 'Device Diagnostics', icon: Activity },
   { id: 'settings', label: 'Settings & Roles', icon: Settings },
 ];
 
 interface LayoutShellProps {
   dark: boolean;
   onToggleDark: () => void;
+  language: string;
+  onLanguageChange: (language: string) => void;
   user: PublicUser;
   activeRole: RoleName;
   onChangeRole: (role: RoleName) => void;
@@ -80,6 +86,8 @@ interface LayoutShellProps {
 export default function LayoutShell({
   dark,
   onToggleDark,
+  language,
+  onLanguageChange,
   user,
   activeRole,
   onChangeRole,
@@ -102,7 +110,6 @@ export default function LayoutShell({
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [lang, setLang] = useState('English');
 
   const profile = activeWorkspace.profile;
   const activeNav = NAV_ITEMS.find((n) => n.id === view) || NAV_ITEMS[0];
@@ -242,7 +249,7 @@ export default function LayoutShell({
   );
 
   return (
-    <div className="min-h-screen">
+    <div className="shell-page min-h-screen">
       <aside className="hidden lg:block fixed left-0 top-0 bottom-0 w-[264px] z-30 p-3">
         {sidebarContent}
       </aside>
@@ -304,6 +311,37 @@ export default function LayoutShell({
                 }}
               >
                 <Plus size={14} /> Add New Business
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 mb-2">
+              <div className="relative flex-1 min-w-0">
+                <Globe
+                  size={15}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  color="#8B96C4"
+                />
+                <select
+                  aria-label="Language"
+                  title="Language"
+                  value={language}
+                  onChange={(e) => onLanguageChange(e.target.value)}
+                  className="input w-full !py-2.5 !pl-8 !pr-2 text-xs font-bold"
+                >
+                  {LANDING_LANGUAGES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleDark}
+                aria-label="Switch colour theme"
+                className="btn !p-2.5 shrink-0"
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
               </button>
             </div>
 
@@ -457,8 +495,8 @@ export default function LayoutShell({
               <select
                 aria-label="Language"
                 title="Language"
-                value={lang}
-                onChange={(e) => setLang(e.target.value)}
+                value={language}
+                onChange={(e) => onLanguageChange(e.target.value)}
                 className="input !w-auto !py-2.5 !pl-8 !pr-2 text-xs font-bold"
               >
                 {LANDING_LANGUAGES.map((item) => (
@@ -630,9 +668,9 @@ export default function LayoutShell({
 
           <div className="mb-5">
             <h1 className="text-[clamp(24px,4vw,34px)] font-black tracking-tight rise">
-              {activeNav.label}
+              {view === 'dashboard' ? `Good Morning, ${user.name}` : activeNav.label}
             </h1>
-            <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>
+            <p className="shell-subtitle text-[13px] mt-1">
               {profile.brandName} · {profile.state} · GSTIN {profile.gstin} · {activeRole} workspace ·{' '}
               {new Date().toLocaleDateString('en-IN', {
                 weekday: 'long',

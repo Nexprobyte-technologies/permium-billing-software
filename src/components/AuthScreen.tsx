@@ -7,10 +7,12 @@ import {
   ChevronDown,
   Globe,
   Landmark,
+  Moon,
   Package,
   ReceiptText,
   ShieldCheck,
   ShoppingCart,
+  Sun,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -21,6 +23,8 @@ import type { BusinessWorkspace, PublicUser, RoleName } from '../types';
 interface AuthScreenProps {
   dark: boolean;
   onToggleDark: () => void;
+  language: string;
+  onLanguageChange: (language: string) => void;
   onAuthenticated: (payload: {
     token: string;
     role: RoleName;
@@ -408,7 +412,7 @@ function LanguageSelect({
     <div className="relative inline-block">
       <button
         type="button"
-        className="btn !py-2.5 flex items-center gap-1.5"
+        className="auth-lang-btn btn !py-2.5 flex items-center gap-1.5"
         aria-label="Select language"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -422,7 +426,7 @@ function LanguageSelect({
         <div
           role="listbox"
           aria-label="Language"
-          className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-48 max-h-64 overflow-y-auto scrollthin glass-strong p-1.5 z-40 text-left"
+          className="auth-lang-menu absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-48 max-h-64 overflow-y-auto scrollthin p-1.5 z-40 text-left"
         >
           {LANDING_LANGUAGES.map((item) => (
             <button
@@ -430,8 +434,12 @@ function LanguageSelect({
               type="button"
               role="option"
               aria-selected={item.code === lang}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-              style={item.code === lang ? { color: '#38BDF8' } : { color: 'var(--text)' }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold hover:bg-slate-100"
+              style={
+                item.code === lang
+                  ? { color: 'var(--auth-accent, #7C3AED)' }
+                  : { color: 'var(--auth-text, #111827)' }
+              }
               onClick={() => {
                 onChange(item.code);
                 setOpen(false);
@@ -447,9 +455,14 @@ function LanguageSelect({
   );
 }
 
-export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
+export default function AuthScreen({
+  dark,
+  onToggleDark,
+  language,
+  onLanguageChange,
+  onAuthenticated,
+}: AuthScreenProps) {
   const [tab, setTab] = useState<'login' | 'signup'>('login');
-  const [lang, setLang] = useState('English');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -461,7 +474,7 @@ export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const t = (key: LandingKey) => TEXT[lang]?.[key] || DEFAULT_TEXT[key];
+  const t = (key: LandingKey) => TEXT[language]?.[key] || DEFAULT_TEXT[key];
 
   const handleLogin = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -538,75 +551,111 @@ export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
 
   return (
     <div
-      className={dark ? 'app-dark' : 'app-light'}
+      className={`${dark ? 'app-dark' : 'app-light'} auth-page`}
       style={{
         minHeight: '100dvh',
-        background:
-          'radial-gradient(1000px 600px at 90% -10%,rgba(236,72,153,.32),transparent 55%),radial-gradient(800px 520px at -10% 100%,rgba(6,182,212,.32),transparent 55%),linear-gradient(150deg,var(--bg),var(--bg2))',
-        color: 'var(--text)',
         paddingTop: 'var(--safe-area-inset-top)',
       }}
     >
       <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
-        <header className="flex justify-center text-center rise">
-          <div className="text-[34px] sm:text-[42px] font-black leading-none">
-            Shop<span className="grad-text">iQ</span>
-          </div>
-        </header>
+        <div className="auth-layout">
+          <aside className="auth-hero rise">
+            <div
+              className="text-[34px] sm:text-[40px] font-bold leading-none"
+              style={{ fontFamily: 'Poppins, Inter, sans-serif' }}
+            >
+              Shop<span className="grad-text">iQ</span>
+            </div>
 
-        <h1 className="text-[clamp(30px,6vw,52px)] font-black leading-[1.05] tracking-tight mt-6 text-center">
-          {t('hero1')}
-          <br />
-          <span className="grad-text">{t('hero2')}</span>
-        </h1>
+            <h1 className="text-[clamp(28px,4.4vw,44px)] leading-[1.08] mt-6">
+              {t('hero1')}
+              <br />
+              <span className="grad-text">{t('hero2')}</span>
+            </h1>
 
-        <div className="mt-5 text-center">
-          <LanguageSelect lang={lang} onChange={setLang} />
-        </div>
+            <p className="mt-4 text-sm leading-relaxed max-w-md" style={{ color: '#C7D2FE' }}>
+              Smart billing, inventory, customers and growth — all in one place.
+            </p>
 
-        <section
-          className="glass p-6 sm:p-8 rise max-w-[520px] mx-auto mt-8"
-          style={{ animationDelay: '.08s' }}
-        >
-          <div className="flex items-center gap-2 font-black text-lg">
-            <ShieldCheck size={20} color="#38BDF8" />{' '}
-            {tab === 'login' ? t('secureLogin') : t('createAccount')}
-          </div>
+            <div className="mt-7 space-y-1">
+              {FEATURES.slice(0, 4).map((feature) => (
+                <div key={feature.name} className="auth-feature-row">
+                  <span className="auth-feature-check">
+                    <Check size={14} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-white">
+                      {t(feature.key as LandingKey)}
+                    </span>
+                    <span className="block text-[13px]" style={{ color: '#A5B4FC' }}>
+                      {feature.desc}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </aside>
 
-          <div
-            className="grid grid-cols-2 gap-2 mt-5 p-1.5 rounded-2xl"
-            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
-            role="tablist"
-            aria-label="Login or sign up"
-          >
-            {(['login', 'signup'] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={tab === item}
-                className="py-3 rounded-xl text-[14px] font-bold"
-                style={
-                  tab === item
-                    ? { background: 'linear-gradient(92deg,#2563EB,#7C3AED)', color: '#fff' }
-                    : { color: 'var(--muted)' }
-                }
-                onClick={() => {
-                  setTab(item);
-                  setError('');
-                }}
-              >
-                {item === 'login' ? t('login') : t('signUp')}
-              </button>
-            ))}
-          </div>
+          <section className="auth-card p-6 sm:p-8 rise" style={{ animationDelay: '.08s' }}>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div
+                  className="flex items-center gap-2 font-bold text-lg"
+                  style={{ color: 'var(--auth-text, #111827)' }}
+                >
+                <ShieldCheck size={20} color="#7C3AED" />{' '}
+                {tab === 'login' ? t('secureLogin') : t('createAccount')}
+              </div>
+              <div className="flex items-center gap-2">
+                <LanguageSelect lang={language} onChange={onLanguageChange} />
+                <button
+                  type="button"
+                  onClick={onToggleDark}
+                  aria-label="Switch colour theme"
+                  title="Switch colour theme"
+                  className="auth-lang-btn btn !p-2.5 flex items-center justify-center"
+                >
+                  {dark ? <Sun size={16} /> : <Moon size={16} />}
+                </button>
+              </div>
+            </div>
 
-          <div
-            className="mt-5 rounded-2xl px-4 py-3 text-[13.5px] font-bold text-white"
-            style={{ background: 'linear-gradient(92deg,#2563EB,#7C3AED,#EC4899)' }}
-          >
-            {tab === 'login' ? t('businessLogin') : t('createYourAccount')}
-          </div>
+            <div
+              className="grid grid-cols-2 gap-2 mt-5 p-1.5 rounded-2xl"
+              style={{
+                background: 'var(--auth-tab-bg, #F3F4F6)',
+                border: '1px solid var(--auth-tab-border, #E5E7EB)',
+              }}
+              role="tablist"
+              aria-label="Login or sign up"
+            >
+              {(['login', 'signup'] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item}
+                  className="py-3 rounded-xl text-[14px] font-bold"
+                  style={
+                    tab === item
+                      ? { background: 'linear-gradient(90deg,#7C3AED,#2563EB)', color: '#fff' }
+                      : { color: 'var(--auth-muted, #6B7280)' }
+                  }
+                  onClick={() => {
+                    setTab(item);
+                    setError('');
+                  }}
+                >
+                  {item === 'login' ? t('login') : t('signUp')}
+                </button>
+              ))}
+            </div>
+
+            <div
+              className="mt-5 rounded-2xl px-4 py-3 text-[13.5px] font-bold text-white"
+              style={{ background: 'linear-gradient(90deg,#7C3AED,#2563EB,#06B6D4)' }}
+            >
+              {tab === 'login' ? t('businessLogin') : t('createYourAccount')}
+            </div>
 
           {tab === 'login' && (
             <form className="mt-6 space-y-4" onSubmit={handleLogin}>
@@ -637,7 +686,7 @@ export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
                 />
               </div>
               {error && (
-                <div role="alert" className="text-sm font-semibold" style={{ color: '#F472B6' }}>
+                <div role="alert" className="text-sm font-semibold" style={{ color: '#DC2626' }}>
                   {error}
                 </div>
               )}
@@ -747,12 +796,12 @@ export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
                 I agree to the Terms and Conditions
               </label>
               {error && (
-                <div role="alert" className="text-sm font-semibold" style={{ color: '#F472B6' }}>
+                <div role="alert" className="text-sm font-semibold" style={{ color: '#DC2626' }}>
                   {error}
                 </div>
               )}
               {success && (
-                <div role="status" className="text-sm font-semibold" style={{ color: '#34D399' }}>
+                <div role="status" className="text-sm font-semibold" style={{ color: '#16A34A' }}>
                   {success}
                 </div>
               )}
@@ -776,31 +825,7 @@ export default function AuthScreen({ dark, onAuthenticated }: AuthScreenProps) {
             </form>
           )}
         </section>
-
-        <section className="mt-10">
-          <h2 className="text-[clamp(20px,3vw,26px)] font-black tracking-tight text-center">
-            {t('features')}
-          </h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
-            {FEATURES.map((feature) => {
-              const Icon = feature.icon;
-              return (
-                <div key={feature.name} className="glass p-4 rise">
-                  <span
-                    className="w-10 h-10 rounded-xl flex items-center justify-center"
-                    style={{ background: 'rgba(56,189,248,.16)' }}
-                  >
-                    <Icon size={19} color="#38BDF8" />
-                  </span>
-                  <h3 className="font-black text-[15px] mt-3">{t(feature.key as LandingKey)}</h3>
-                  <p className="text-[13px] leading-relaxed mt-1" style={{ color: 'var(--muted)' }}>
-                    {feature.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        </div>
       </div>
     </div>
   );

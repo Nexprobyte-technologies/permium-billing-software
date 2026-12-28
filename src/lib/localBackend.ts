@@ -23,6 +23,12 @@ import type {
   TaxMode,
 } from '../types';
 import {
+  defaultHardwareSettings,
+  normalizeAltBarcodes,
+  normalizeBarcodeValue,
+  normalizeHardwareSettings,
+} from '../../server/hardware.ts';
+import {
   addDaysIso,
   computeInvoiceTotals,
   deriveInvoiceStatus,
@@ -115,11 +121,19 @@ function loadStore(): LocalStore {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyStore();
     const parsed = JSON.parse(raw) as Partial<LocalStore>;
+    const businesses = Array.isArray(parsed.businesses) ? parsed.businesses : [];
+    for (const ws of businesses) {
+      if (ws?.profile && !ws.profile.hardware) {
+        ws.profile.hardware = normalizeHardwareSettings(undefined);
+      } else if (ws?.profile?.hardware) {
+        ws.profile.hardware = normalizeHardwareSettings(ws.profile.hardware);
+      }
+    }
     return {
       nextBusinessId: typeof parsed.nextBusinessId === 'number' ? parsed.nextBusinessId : 1,
       nextRecordId: typeof parsed.nextRecordId === 'number' ? parsed.nextRecordId : 100,
       users: Array.isArray(parsed.users) ? parsed.users : [],
-      businesses: Array.isArray(parsed.businesses) ? parsed.businesses : [],
+      businesses,
     };
   } catch {
     return emptyStore();
@@ -356,6 +370,7 @@ export function handleLocalRequest<T>(
       users: 1,
       invoiceTemplate: 'Premium Gradient',
       rolePermissions: defaultRolePermissions(),
+      hardware: defaultHardwareSettings(),
     };
 
     const workspace: BusinessWorkspace = {
@@ -467,6 +482,9 @@ export function handleLocalRequest<T>(
         nextMatrix.Owner = defaultRolePermissions().Owner;
         p.rolePermissions = nextMatrix;
       }
+      if (body.hardware !== undefined) {
+        p.hardware = normalizeHardwareSettings(body.hardware);
+      }
       return json({ business: ws });
     }
 
@@ -478,14 +496,26 @@ export function handleLocalRequest<T>(
       const name = String(body.name || '').trim();
       if (!name) fail('Product name is required.');
       const id = allocateId(store);
+      const existingCodes = ws.products.flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
       const barcode =
-        String(body.barcode || '').trim() ||
-        generateUniqueBarcode(ws.products.map((p) => p.barcode));
+        normalizeBarcodeValue(body.barcode) || generateUniqueBarcode(existingCodes);
+      const altBarcodes = normalizeAltBarcodes(body.altBarcodes).filter(
+        (code) => code.toLowerCase() !== barcode.toLowerCase(),
+      );
+      const conflict = [barcode, ...altBarcodes].find((code) =>
+        ws.products.some(
+          (p) =>
+            String(p.barcode || '').trim().toLowerCase() === code.toLowerCase() ||
+            (p.altBarcodes || []).some((alt) => alt.toLowerCase() === code.toLowerCase()),
+        ),
+      );
+      if (conflict) fail(`Barcode "${conflict}" already belongs to another product.`, 409);
       const product: Product = {
         id,
         name,
         sku: String(body.sku || '').trim() || `SKU-${String(id).padStart(4, '0')}`,
         barcode,
+        altBarcodes,
         hsn: String(body.hsn || '').trim() || '—',
         cat: String(body.cat || 'Electronics').trim() || 'Electronics',
         buy: Math.max(0, Number(body.buy) || 0),
@@ -496,6 +526,7 @@ export function handleLocalRequest<T>(
         sold30: 0,
         lastSoldDays: 0,
         unit: String(body.unit || 'pc').trim() || 'pc',
+        ...(String(body.image || '').trim() ? { image: String(body.image || '').trim() } : {}),
       };
       ws.products.unshift(product);
       return json({ product, business: ws });
@@ -518,12 +549,22 @@ export function handleLocalRequest<T>(
         const sell = Math.max(0, Number(row.sell) || buy);
         const gst = Math.max(0, Number(row.gst) || 0);
         const cat = String(row.cat || 'General').trim() || 'General';
-        const rawBarcode = String(row.barcode || '').trim();
+        const rawBarcode = normalizeBarcodeValue(row.barcode);
         const existingIdx = ws.products.findIndex(
           (p) => p.name.toLowerCase() === name.toLowerCase(),
         );
         if (existingIdx >= 0) {
           const cur = ws.products[existingIdx];
+          const safeBarcode =
+            rawBarcode &&
+            !ws.products.some(
+              (p) =>
+                p.id !== cur.id &&
+                (String(p.barcode || '').trim().toLowerCase() === rawBarcode.toLowerCase() ||
+                  (p.altBarcodes || []).some((alt) => alt.toLowerCase() === rawBarcode.toLowerCase())),
+            )
+              ? rawBarcode
+              : cur.barcode;
           ws.products[existingIdx] = {
             ...cur,
             stock: cur.stock + qty,
@@ -531,17 +572,36 @@ export function handleLocalRequest<T>(
             sell: sell || cur.sell,
             gst,
             cat,
-            barcode: rawBarcode || cur.barcode,
+            barcode: safeBarcode,
           };
           updated += 1;
           duplicateNames.push(name);
         } else {
           const pid = allocateId(store);
+          const barcodeOwner = rawBarcode
+            ? ws.products.find(
+                (p) =>
+                  String(p.barcode || '').trim().toLowerCase() === rawBarcode.toLowerCase() ||
+                  (p.altBarcodes || []).some((alt) => alt.toLowerCase() === rawBarcode.toLowerCase()),
+              )
+            : undefined;
+          if (barcodeOwner) {
+            barcodeOwner.stock += qty;
+            barcodeOwner.buy = buy || barcodeOwner.buy;
+            barcodeOwner.sell = sell || barcodeOwner.sell;
+            barcodeOwner.gst = gst;
+            barcodeOwner.cat = cat;
+            updated += 1;
+            duplicateNames.push(barcodeOwner.name);
+            continue;
+          }
+          const rawCodes = ws.products.flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
           ws.products.unshift({
             id: pid,
             name,
             sku: `SKU-${String(pid).padStart(4, '0')}`,
-            barcode: rawBarcode || generateUniqueBarcode(ws.products.map((p) => p.barcode)),
+            barcode: rawBarcode || generateUniqueBarcode(rawCodes),
+            altBarcodes: [],
             hsn: '—',
             cat,
             buy,
@@ -596,7 +656,28 @@ export function handleLocalRequest<T>(
         const current = ws.products[idx];
         const name = body.name !== undefined ? String(body.name || '').trim() : current.name;
         if (!name) fail('Product name is required.');
-        const existingCodes = ws.products.filter((p) => p.id !== pid).map((p) => p.barcode);
+        const existingCodes = ws.products
+          .filter((p) => p.id !== pid)
+          .flatMap((p) => [p.barcode, ...(p.altBarcodes || [])]);
+        const nextBarcode =
+          body.barcode !== undefined
+            ? normalizeBarcodeValue(body.barcode) || generateUniqueBarcode(existingCodes)
+            : current.barcode;
+        const nextAltBarcodes =
+          body.altBarcodes !== undefined
+            ? normalizeAltBarcodes(body.altBarcodes).filter(
+                (code) => code.toLowerCase() !== nextBarcode.toLowerCase(),
+              )
+            : current.altBarcodes || [];
+        const conflict = [nextBarcode, ...nextAltBarcodes].find((code) =>
+          ws.products.some(
+            (p) =>
+              p.id !== pid &&
+              (String(p.barcode || '').trim().toLowerCase() === code.toLowerCase() ||
+                (p.altBarcodes || []).some((alt) => alt.toLowerCase() === code.toLowerCase())),
+          ),
+        );
+        if (conflict) fail(`Barcode "${conflict}" already belongs to another product.`, 409);
         const updated: Product = {
           ...current,
           name,
@@ -604,10 +685,8 @@ export function handleLocalRequest<T>(
             body.sku !== undefined
               ? String(body.sku || '').trim() || current.sku
               : current.sku,
-          barcode:
-            body.barcode !== undefined
-              ? String(body.barcode || '').trim() || generateUniqueBarcode(existingCodes)
-              : current.barcode,
+          barcode: nextBarcode,
+          altBarcodes: nextAltBarcodes,
           hsn: body.hsn !== undefined ? String(body.hsn || '').trim() || '—' : current.hsn,
           cat: body.cat !== undefined ? String(body.cat || '').trim() || current.cat : current.cat,
           buy: body.buy !== undefined ? Math.max(0, Number(body.buy) || 0) : current.buy,
@@ -617,6 +696,10 @@ export function handleLocalRequest<T>(
           reorder:
             body.reorder !== undefined ? Math.max(0, Number(body.reorder) || 0) : current.reorder,
           unit: body.unit !== undefined ? String(body.unit || '').trim() || current.unit : current.unit,
+          image:
+            body.image !== undefined
+              ? String(body.image || '').trim() || undefined
+              : current.image,
         };
         ws.products[idx] = updated;
         return json({ product: updated, business: ws });

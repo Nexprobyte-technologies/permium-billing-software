@@ -236,16 +236,16 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
   };
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="dashboard-page space-y-3 sm:space-y-4">
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
-        {kpis.map((kpi) => {
+        {kpis.map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
             <button
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.view)}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-4 text-left hover:border-blue-500 transition-colors min-w-0"
+              className={`dash-kpi dash-kpi-${idx % 4} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-4 text-left hover:border-blue-500 transition-colors min-w-0`}
             >
               <div className="flex items-center justify-between gap-1.5">
                 <span className="text-[9.5px] sm:text-[11px] font-semibold uppercase tracking-wide sm:tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
@@ -281,9 +281,7 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
                 </div>
                 <div className="flex-1 w-full flex items-end justify-center min-h-0">
                   <div
-                    className={`w-full max-w-[40px] rounded-t-md ${
-                      idx === 6 ? 'bg-blue-600' : 'bg-sky-400/80 dark:bg-sky-500/70'
-                    }`}
+                    className={`dash-bar ${idx === 6 ? 'dash-bar-latest' : ''} w-full max-w-[40px] rounded-t-md`}
                     style={{
                       height: `${Math.max(4, Math.round((bar.total / maxBar) * 100))}%`,
                     }}
@@ -573,9 +571,9 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
             <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
               <defs>
                 <linearGradient id="healthGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#06B6D4" />
-                  <stop offset="50%" stopColor="#7C3AED" />
-                  <stop offset="100%" stopColor="#EC4899" />
+                  <stop offset="0%" stopColor="#34D399" />
+                  <stop offset="50%" stopColor="#22C55E" />
+                  <stop offset="100%" stopColor="#16A34A" />
                 </linearGradient>
                 <filter id="healthGaugeGlow" x="-40%" y="-40%" width="180%" height="180%">
                   <feGaussianBlur stdDeviation="2.2" result="blur" />
@@ -608,7 +606,7 @@ export default function DashboardView({ workspace, onNavigate, onPreviewInvoice 
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-[22px] sm:text-[26px] leading-none font-bold tracking-tight tabular-nums grad-text">
+              <span className="text-[22px] sm:text-[26px] leading-none font-bold tracking-tight tabular-nums text-emerald-600">
                 {healthScore}
               </span>
               <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mt-1">

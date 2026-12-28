@@ -1,3 +1,14 @@
+import type { HardwareSettings } from './hardware.ts';
+export type {
+  HardwareSettings,
+  PrinterProfile,
+  PrinterConnectionType,
+  PrinterRole,
+  ScannerProfile,
+  ScannerMode,
+  ScannerSuffix,
+} from './hardware.ts';
+
 export type RoleName = 'Owner' | 'Manager' | 'Cashier' | 'Accountant';
 export type PermissionKey = 'createBills' | 'editInventory' | 'viewReports' | 'managePurchases' | 'gstReports';
 export type RolePermissionsMatrix = Record<RoleName, Record<PermissionKey, boolean>>;
@@ -47,12 +58,13 @@ export interface BusinessProfile {
   invoiceTemplate: InvoiceTemplateName;
   rolePermissions: RolePermissionsMatrix;
   revenue: number;
+  hardware?: HardwareSettings;
 }
 
 export interface Product {
-  id: number; name: string; sku: string; barcode: string; hsn: string; cat: string;
+  id: number; name: string; sku: string; barcode: string; altBarcodes?: string[]; hsn: string; cat: string;
   buy: number; sell: number; gst: number; stock: number; reorder: number; sold30: number;
-  lastSoldDays: number; unit: string;
+  lastSoldDays: number; unit: string; image?: string;
 }
 export interface Customer {
   id: number; name: string; phone: string; city: string; gstin: string; credit: number;

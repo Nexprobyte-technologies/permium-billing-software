@@ -1,3 +1,14 @@
+import type { HardwareSettings } from '../server/hardware.ts';
+export type {
+  HardwareSettings,
+  PrinterProfile,
+  PrinterConnectionType,
+  PrinterRole,
+  ScannerProfile,
+  ScannerMode,
+  ScannerSuffix,
+} from '../server/hardware.ts';
+
 export type RoleName = 'Owner' | 'Manager' | 'Cashier' | 'Accountant';
 
 export type PermissionKey =
@@ -39,6 +50,8 @@ export type ViewId =
   | 'finance'
   | 'gst'
   | 'ai'
+  | 'hardware'
+  | 'diagnostics'
   | 'settings';
 
 export interface PublicUser {
@@ -71,6 +84,7 @@ export interface BusinessProfile {
   users: number;
   invoiceTemplate: InvoiceTemplateName;
   rolePermissions: RolePermissionsMatrix;
+  hardware?: HardwareSettings;
 }
 
 export interface Product {
@@ -78,6 +92,7 @@ export interface Product {
   name: string;
   sku: string;
   barcode: string;
+  altBarcodes?: string[];
   hsn: string;
   cat: string;
   buy: number;
@@ -88,6 +103,7 @@ export interface Product {
   sold30: number;
   lastSoldDays: number;
   unit: string;
+  image?: string;
 }
 
 export interface Customer {

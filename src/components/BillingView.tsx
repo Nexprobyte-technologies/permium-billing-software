@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Barcode,
   Check,
@@ -10,6 +10,24 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import ScannerInput from './ScannerInput';
+import { barcodeScanner, type ScanEvent } from '../lib/barcodeScanner';
+import { normalizeHardwareSettings } from '../../server/hardware.ts';
+import {
+  findProductByCode,
+  normalizeScannedCode,
+  searchProducts,
+} from '../lib/productLookup';
+import {
+  formatPrintResult,
+  getDefaultReceiptPrinter,
+  printInvoiceDirect,
+} from '../lib/printer';
+import {
+  addDeviceLog,
+  setLastScan,
+  updateLastScanLookup,
+} from '../lib/hardwareRuntime';
 import {
   computeInvoiceTotals,
   formatDisplayDate,
@@ -30,6 +48,7 @@ import type {
   PaymentMethod,
   RoleName,
   TaxMode,
+  ViewId,
 } from '../types';
 
 interface BillingViewProps {
@@ -38,6 +57,8 @@ interface BillingViewProps {
   onUpdateWorkspace: (biz: BusinessWorkspace) => void;
   onPreviewInvoice: (inv: Invoice) => void;
   notify: (msg: string) => void;
+  cashierName?: string;
+  onNavigate?: (view: ViewId) => void;
 }
 
 export default function BillingView({
@@ -46,6 +67,8 @@ export default function BillingView({
   onUpdateWorkspace,
   onPreviewInvoice,
   notify,
+  cashierName,
+  onNavigate,
 }: BillingViewProps) {
   const { profile, products, customers, invoices, heldBills } = workspace;
   const canCreateBills = profile.rolePermissions?.[activeRole]?.createBills ?? true;
@@ -66,7 +89,14 @@ export default function BillingView({
   const [dueDate, setDueDate] = useState(todayIso(-14));
   const [notes, setNotes] = useState('');
   const [bannerNote, setBannerNote] = useState('');
+  const [notFoundCode, setNotFoundCode] = useState('');
   const [saving, setSaving] = useState(false);
+  const scannerInputRef = useRef<HTMLInputElement | null>(null);
+  const hardware = normalizeHardwareSettings(profile.hardware);
+
+  useEffect(() => {
+    barcodeScanner.applyHardwareSettings(hardware);
+  }, [profile.hardware]);
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const isNonGst = isNonGstType(docType);
@@ -79,13 +109,7 @@ export default function BillingView({
   });
   const paidAmount = paidInput === '' ? totals.total : Math.max(0, Number(paidInput) || 0);
 
-  const searchMatches = searchTerm.trim()
-    ? products
-        .filter((p) =>
-          `${p.name} ${p.sku} ${p.barcode}`.toLowerCase().includes(searchTerm.trim().toLowerCase())
-        )
-        .slice(0, 6)
-    : [];
+  const searchMatches = searchProducts(products, searchTerm, 6);
 
   const addProductLine = (prod: (typeof products)[number], qty = 1) => {
     setLines((prev) => {
@@ -107,22 +131,60 @@ export default function BillingView({
     );
   };
 
-  const handleScanOrAdd = () => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return;
-    const exact = products.find(
-      (p) => p.barcode.toLowerCase() === q || p.sku.toLowerCase() === q
-    );
+  const keepScannerFocus = () => {
+    const active = document.activeElement;
+    if (
+      scannerInputRef.current &&
+      (active === scannerInputRef.current || active === document.body || !active)
+    ) {
+      window.setTimeout(() => scannerInputRef.current?.focus(), 0);
+    }
+  };
+
+  const handleScannedCode = (rawCode: string, event?: ScanEvent) => {
+    const code = normalizeScannedCode(rawCode);
+    if (!code) return;
+    const exact = findProductByCode(products, code);
+    setSearchTerm('');
     if (exact) {
       addProductLine(exact, 1);
+      setNotFoundCode('');
+      setBannerNote(`Scanned "${code}": ${exact.name} added to cart.`);
       notify(`Scanned: ${exact.name} added`);
+      updateLastScanLookup(exact.id, exact.name);
+      addDeviceLog(event?.scannerId || 'billing-scanner', 'info', `Barcode matched product #${exact.id}`);
+      keepScannerFocus();
       return;
     }
-    if (searchMatches[0]) {
-      addProductLine(searchMatches[0], 1);
+    setNotFoundCode(code);
+    setBannerNote(
+      `Product Not Found for barcode "${code}". No product has this barcode, SKU or alternate barcode. You can look it up in Inventory or add it there.`,
+    );
+    notify(`Product Not Found: ${code}`);
+    updateLastScanLookup(undefined, undefined);
+    addDeviceLog(event?.scannerId || 'billing-scanner', 'error', `No exact product match for scanned barcode`);
+    keepScannerFocus();
+  };
+
+  const handleScanOrAdd = () => {
+    const code = normalizeScannedCode(searchTerm);
+    if (!code) return;
+    const exact = findProductByCode(products, code);
+    if (exact) {
+      handleScannedCode(code, {
+        code,
+        source: 'manual',
+        scannerId: 'billing-scanner',
+        at: Date.now(),
+      });
       return;
     }
-    setBannerNote('No product found for that barcode or SKU.');
+    setNotFoundCode(code);
+    setBannerNote(
+      `Product Not Found for "${code}". No exact barcode/SKU match. Pick a matching suggestion below or open Inventory.`,
+    );
+    setLastScan({ code, source: 'manual', scannerId: 'billing-scanner', found: false });
+    addDeviceLog('billing-scanner', 'error', 'Manual lookup did not match any product exactly');
   };
 
   const handleQuickCommandAdd = () => {
@@ -219,6 +281,33 @@ export default function BillingView({
       );
       notify(`${res.invoice.no} saved · stock & payment ledger updated`);
       onPreviewInvoice(res.invoice);
+
+      // Optional direct thermal print after save. Printing failures never
+      // create another sale or change stock/payment data.
+      if (hardware.autoPrintAfterSave) {
+        const defaultPrinter = getDefaultReceiptPrinter(hardware);
+        if (defaultPrinter?.directPrintEnabled) {
+          try {
+            const result = await printInvoiceDirect(
+              res.invoice,
+              res.business.profile,
+              res.business.products,
+              defaultPrinter,
+              cashierName,
+            );
+            notify(
+              result.ok
+                ? `${res.invoice.no} receipt: ${formatPrintResult(result)}`
+                : `Receipt print failed (invoice still saved): ${result.message}`,
+            );
+          } catch (printErr) {
+            const message =
+              printErr instanceof Error ? printErr.message : 'Direct print failed.';
+            addDeviceLog(defaultPrinter.id, 'error', message);
+            notify(`Receipt print failed (invoice still saved): ${message}`);
+          }
+        }
+      }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to save bill.');
     } finally {
@@ -266,7 +355,7 @@ export default function BillingView({
   };
 
   return (
-    <div className="grid xl:grid-cols-3 gap-4 items-start">
+    <div className="billing-page grid xl:grid-cols-3 gap-4 items-start">
       <section className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5 min-w-0">
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -344,20 +433,22 @@ export default function BillingView({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Search / barcode scan
+            <label
+              htmlFor="billing-scanner-input"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1"
+            >
+              Scanner / barcode / product search
             </label>
             <div className="flex gap-2">
-              <input
+              <ScannerInput
+                id="billing-scanner-input"
+                scannerId="billing-scanner"
+                inputRef={scannerInputRef}
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleScanOrAdd();
-                  }
-                }}
-                placeholder="Product name, SKU or barcode..."
+                onChange={setSearchTerm}
+                onScan={handleScannedCode}
+                autoFocus={hardware.autoFocusScanner}
+                placeholder="Scan barcode (Code 128 / EAN-13 / QR) or search name, SKU..."
                 className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm outline-none focus:border-blue-600"
               />
               <button
@@ -418,7 +509,40 @@ export default function BillingView({
 
         {bannerNote && (
           <div className="mt-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-medium text-amber-800 dark:text-amber-200">
-            {bannerNote}
+            <div>{bannerNote}</div>
+            {notFoundCode && (
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('inventory')}
+                    className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white/60 dark:bg-slate-900/40 font-semibold hover:bg-white dark:hover:bg-slate-800"
+                  >
+                    Open Inventory to add / look up
+                  </button>
+                )}
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('diagnostics')}
+                    className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white/60 dark:bg-slate-900/40 font-semibold hover:bg-white dark:hover:bg-slate-800"
+                  >
+                    Open Device Diagnostics
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotFoundCode('');
+                    setBannerNote('');
+                    scannerInputRef.current?.focus();
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 font-semibold"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -663,21 +787,28 @@ export default function BillingView({
         </div>
 
         {products.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 mt-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="mt-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
               Quick add:
-            </span>
-            {products.slice(0, 6).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => addProductLine(p, 1)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Plus size={12} />
-                <span>{p.name.split(' ').slice(0, 3).join(' ')}</span>
-              </button>
-            ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {products.slice(0, 6).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => addProductLine(p, 1)}
+                  className="quick-product-card border border-slate-200 dark:border-slate-700 text-xs"
+                >
+                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-violet-50">
+                    <Plus size={13} />
+                  </span>
+                  <span className="leading-snug">{p.name.split(' ').slice(0, 3).join(' ')}</span>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                    {formatINR(p.sell)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -894,7 +1025,7 @@ export default function BillingView({
             </span>
           </div>
 
-          <div className="flex justify-between items-baseline pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="bill-grand-total flex justify-between items-baseline pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800">
             <span className="font-bold text-sm">Grand total</span>
             <span className="text-xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">
               {formatINR(totals.total)}
@@ -918,7 +1049,7 @@ export default function BillingView({
           type="button"
           disabled={saving || !canCreateBills}
           onClick={handleSaveDocument}
-          className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
+          className="bill-pay-btn w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold"
         >
           <Check size={16} />
           <span>

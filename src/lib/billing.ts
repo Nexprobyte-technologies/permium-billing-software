@@ -1,4 +1,5 @@
 import type { ComputedInvoiceRow, InvoiceLine, PaymentMethod, PermissionKey, Product, RoleName } from '../types';
+import { code128Bars } from './barcode';
 
 export const INVOICE_TYPES = [
   'GST Tax Invoice',
@@ -213,15 +214,7 @@ export function generateClientBarcode(existingCodes: string[]): string {
 }
 
 export function barcodeBars(code: string): number[] {
-  const bars: number[] = [];
-  String(code || '')
-    .replace(/\D/g, '')
-    .split('')
-    .forEach((char) => {
-      const n = Number(char);
-      bars.push(1 + (n % 3), 1 + ((n + 2) % 3), 1 + ((n * 2) % 2), 1 + ((n + 1) % 2));
-    });
-  return bars.length ? bars : [2, 1, 1, 2];
+  return code128Bars(code);
 }
 
 export function sanitizeWhatsAppUrl(phone: string, text: string): string | null {
