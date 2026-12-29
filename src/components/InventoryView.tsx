@@ -1195,6 +1195,15 @@ export function InventoryView({
                     <td className="text-right whitespace-nowrap space-x-1">
                       <button
                         type="button"
+                        aria-label={`Barcode for ${p.name}`}
+                        title={p.barcode ? `Barcode: ${p.barcode}` : 'No barcode saved'}
+                        onClick={() => setBarcodeModalProduct(p)}
+                        className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        <Barcode size={13} />
+                      </button>
+                      <button
+                        type="button"
                         disabled={!canEdit}
                         aria-label={`Edit ${p.name}`}
                         onClick={() => handleEditStart(p)}

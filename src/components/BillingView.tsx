@@ -92,11 +92,53 @@ export default function BillingView({
   const [notFoundCode, setNotFoundCode] = useState('');
   const [saving, setSaving] = useState(false);
   const scannerInputRef = useRef<HTMLInputElement | null>(null);
+  const lastHandledScanRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+  const autoScanTimerRef = useRef<number | null>(null);
+  const autoBarcodeHealRef = useRef(false);
   const hardware = normalizeHardwareSettings(profile.hardware);
 
   useEffect(() => {
     barcodeScanner.applyHardwareSettings(hardware);
   }, [profile.hardware]);
+
+  useEffect(() => {
+    if (!hardware.autoFocusScanner) return undefined;
+    const refocus = () => {
+      const el = scannerInputRef.current;
+      if (!el) return;
+      const active = document.activeElement;
+      if (!active || active === document.body) el.focus();
+    };
+    const onPointerDown = () => window.setTimeout(refocus, 0);
+    const timer = window.setTimeout(refocus, 80);
+    window.addEventListener('focus', refocus);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refocus);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [hardware.autoFocusScanner]);
+
+  useEffect(() => {
+    if (autoBarcodeHealRef.current) return;
+    const canEditInv = profile.rolePermissions?.[activeRole]?.editInventory ?? true;
+    if (!canEditInv) return;
+    if (!products.some((p) => !String(p.barcode || '').trim())) return;
+    autoBarcodeHealRef.current = true;
+    api
+      .generateAllBarcodes(profile.id)
+      .then((res) => {
+        onUpdateWorkspace(res.business);
+        if (res.generated > 0) {
+          notify(`Saved barcode for ${res.generated} product(s)`);
+        }
+      })
+      .catch(() => {
+        autoBarcodeHealRef.current = false;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id, activeRole, products]);
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const isNonGst = isNonGstType(docType);
@@ -144,8 +186,19 @@ export default function BillingView({
   const handleScannedCode = (rawCode: string, event?: ScanEvent) => {
     const code = normalizeScannedCode(rawCode);
     if (!code) return;
-    const exact = findProductByCode(products, code);
+    barcodeScanner.cancelPendingScan();
     setSearchTerm('');
+    const now = Date.now();
+    const isManual = event?.source === 'manual';
+    if (
+      !isManual &&
+      lastHandledScanRef.current.code === code &&
+      now - lastHandledScanRef.current.at < 400
+    ) {
+      return;
+    }
+    lastHandledScanRef.current = { code, at: now };
+    const exact = findProductByCode(products, code);
     if (exact) {
       addProductLine(exact, 1);
       setNotFoundCode('');
@@ -165,6 +218,32 @@ export default function BillingView({
     addDeviceLog(event?.scannerId || 'billing-scanner', 'error', `No exact product match for scanned barcode`);
     keepScannerFocus();
   };
+
+  useEffect(() => {
+    if (autoScanTimerRef.current !== null) {
+      window.clearTimeout(autoScanTimerRef.current);
+      autoScanTimerRef.current = null;
+    }
+    const code = normalizeScannedCode(searchTerm);
+    if (!code || code.length < 3) return undefined;
+    if (!findProductByCode(products, code)) return undefined;
+    autoScanTimerRef.current = window.setTimeout(() => {
+      autoScanTimerRef.current = null;
+      handleScannedCode(code, {
+        code,
+        source: 'scanner-input',
+        scannerId: 'billing-scanner',
+        at: Date.now(),
+      });
+    }, 140);
+    return () => {
+      if (autoScanTimerRef.current !== null) {
+        window.clearTimeout(autoScanTimerRef.current);
+        autoScanTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, products]);
 
   const handleScanOrAdd = () => {
     const code = normalizeScannedCode(searchTerm);

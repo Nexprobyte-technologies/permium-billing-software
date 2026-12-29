@@ -229,12 +229,35 @@ function validateLogo(logo: unknown): string {
   return trimmed;
 }
 
+function healWorkspaceBarcodes(ws: BusinessWorkspace): boolean {
+  const existing = ws.products
+    .flatMap((p) => [String(p.barcode || '').trim(), ...(p.altBarcodes || [])])
+    .filter(Boolean);
+  let changed = false;
+  for (const product of ws.products) {
+    const current = normalizeBarcodeValue(product.barcode);
+    if (current) {
+      if (current !== product.barcode) {
+        product.barcode = current;
+        changed = true;
+      }
+      continue;
+    }
+    const code = generateUniqueBarcode(existing);
+    existing.push(code);
+    product.barcode = code;
+    changed = true;
+  }
+  return changed;
+}
+
 function runDueForOwned(store: LocalStore, userId: number): BusinessWorkspace[] {
   const owned = store.businesses.filter((b) => b.profile.ownerUserId === userId);
   let changed = false;
   for (const ws of owned) {
     const logs = runDueRecurringForWorkspace(store as never, ws as never, false);
     if (logs.length > 0) changed = true;
+    if (healWorkspaceBarcodes(ws)) changed = true;
   }
   if (changed) persist(store);
   return owned;
@@ -391,7 +414,7 @@ export function handleLocalRequest<T>(
     const fp = body.firstProduct as Record<string, unknown> | undefined;
     if (fp && typeof fp.name === 'string' && fp.name.trim()) {
       const prodId = allocateId(store);
-      const barcode = generateUniqueBarcode([]);
+      const barcode = normalizeBarcodeValue(fp.barcode) || generateUniqueBarcode([]);
       workspace.products.push({
         id: prodId,
         name: fp.name.trim(),
@@ -423,7 +446,8 @@ export function handleLocalRequest<T>(
 
     if (!rest && verb === 'GET') {
       const logs = runDueRecurringForWorkspace(store as never, ws as never, false);
-      if (logs.length > 0) persist(store);
+      const healed = healWorkspaceBarcodes(ws);
+      if (logs.length > 0 || healed) persist(store);
       return json({ business: ws });
     }
 

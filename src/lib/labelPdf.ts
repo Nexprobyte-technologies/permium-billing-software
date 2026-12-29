@@ -1,5 +1,5 @@
 import type { Product } from '../types';
-import { encodeCode128B } from './barcode';
+import { encodeBarcode } from './barcode';
 import {
   P58D_PRINTABLE_WIDTH_MM,
   validateLabelProducts,
@@ -173,7 +173,7 @@ function buildPageOps(product: Product, settings: BarcodeLabelSettings): DrawOp[
     });
   }
 
-  const encoded = encodeCode128B(code);
+  const encoded = encodeBarcode(code);
   const quietModules = 10;
   const totalWithQuiet = encoded.widths.reduce((sum, n) => sum + n, 0) + quietModules * 2;
   const moduleW = contentW / Math.max(1, totalWithQuiet);

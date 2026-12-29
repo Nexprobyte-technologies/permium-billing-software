@@ -115,11 +115,12 @@ export class BarcodeScannerService {
     this.resetBuffer();
   };
 
-  private isFastBurst(): boolean {
+  private isFastBurst(thresholdMs?: number): boolean {
     if (this.buffer.length === 0) return false;
     if (this.buffer.length === 1) return true;
+    const limit = thresholdMs ?? Math.max(this.config.maxInterKeyMs, 150);
     const avg = (this.lastKeyAt - this.firstKeyAt) / (this.buffer.length - 1);
-    return avg <= this.config.maxInterKeyMs;
+    return avg <= limit;
   }
 
   private emitScan(rawCode: string, source: ScanEvent['source'], scannerId: string): void {
@@ -147,6 +148,11 @@ export class BarcodeScannerService {
     });
   }
 
+  /** Clears any buffered keystrokes so a handled scan cannot emit twice. */
+  cancelPendingScan(): void {
+    this.resetBuffer();
+  }
+
   /** Called by serial/bridge integrations to emit a verified scan. */
   emitExternalScan(code: string, scannerId: string, source: ScanEvent['source'] = 'serial'): void {
     this.emitScan(code, source, scannerId);
@@ -156,12 +162,16 @@ export class BarcodeScannerService {
     return b.length > a.length ? b : a;
   }
 
-  private scheduleFinalize(target: HTMLInputElement | null): void {
+  private scheduleFinalize(
+    target: HTMLInputElement | null,
+    thresholdMs?: number,
+    minLength?: number,
+  ): void {
     // Always reschedule on each keystroke so the timer only fires after the
     // scanner has actually stopped transmitting characters. A fixed timer
     // started early in a scan can fire mid-barcode and emit partial values.
     this.clearTimer();
-    const delay = Math.max(120, this.config.maxInterKeyMs * 2);
+    const delay = Math.max(180, Math.max(this.config.maxInterKeyMs, 150) * 2);
     this.finalizeTimer = window.setTimeout(() => {
       this.finalizeTimer = null;
       if (target && target.isConnected) {
@@ -180,7 +190,8 @@ export class BarcodeScannerService {
         this.resetBuffer();
         return;
       }
-      if (this.buffer.length >= this.config.minLength && this.isFastBurst()) {
+      const required = minLength ?? this.config.minLength;
+      if (this.buffer.length >= required && this.isFastBurst(thresholdMs)) {
         const code = this.buffer;
         const scannerId = 'global';
         this.resetBuffer();
@@ -198,10 +209,44 @@ export class BarcodeScannerService {
     const isEditable =
       tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
     const isScannerInput =
-      target instanceof HTMLElement && target.getAttribute('data-barcode-scanner') === 'true';
+      typeof HTMLElement !== 'undefined' &&
+      target instanceof HTMLElement &&
+      target.getAttribute('data-barcode-scanner') === 'true';
 
     if (isEditable && !isScannerInput) {
-      this.resetBuffer();
+      // Keep native typing untouched, but still detect scanner-speed bursts so
+      // scanning works even when another field/select (e.g. customer) is focused.
+      const strictMin = Math.max(this.config.minLength, 6);
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        const burst = this.buffer;
+        const fast = burst.length >= strictMin && this.isFastBurst(120);
+        this.resetBuffer();
+        if (fast) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.emitScan(burst, 'global', 'global');
+        }
+        return;
+      }
+      if (event.key.length !== 1) {
+        if (event.key === 'Shift' || event.key === 'CapsLock' || event.key === 'AltGraph') return;
+        this.resetBuffer();
+        return;
+      }
+      const t = nowMs();
+      if (this.lastKeyAt && t - this.lastKeyAt > 120) {
+        this.buffer = '';
+        this.firstKeyAt = t;
+      } else if (this.buffer === '') {
+        this.firstKeyAt = t;
+      }
+      this.buffer += event.key;
+      this.lastKeyAt = t;
+      if (this.buffer.length >= strictMin) {
+        this.scheduleFinalize(null, 120, strictMin);
+      } else {
+        this.clearTimer();
+      }
       return;
     }
 
@@ -223,7 +268,7 @@ export class BarcodeScannerService {
         event.stopPropagation();
         return;
       }
-      if (this.buffer.length >= this.config.minLength && this.isFastBurst()) {
+      if (this.buffer.length >= this.config.minLength && this.isFastBurst(250)) {
         const code = this.buffer;
         this.resetBuffer();
         event.preventDefault();
@@ -242,7 +287,7 @@ export class BarcodeScannerService {
 
     const t = nowMs();
     if (isScannerInput) {
-      if (this.lastKeyAt && t - this.lastKeyAt > 500) {
+      if (this.lastKeyAt && t - this.lastKeyAt > Math.max(500, this.config.maxInterKeyMs * 3)) {
         this.buffer = '';
         this.firstKeyAt = t;
       } else if (this.buffer === '') {
@@ -251,8 +296,9 @@ export class BarcodeScannerService {
       this.buffer += event.key;
       this.lastKeyAt = t;
       // Scanners configured without Enter/Tab suffix: finalize after the last
-      // keystroke once the input arrived at scanner speed.
-      if (this.buffer.length >= this.config.minLength && this.isFastBurst()) {
+      // keystroke. Slow human typing is filtered at finalize time by the speed
+      // check, so slightly slower Bluetooth/2.4G scanners still register.
+      if (this.buffer.length >= this.config.minLength) {
         this.scheduleFinalize(target as HTMLInputElement);
       } else {
         this.clearTimer();
@@ -260,7 +306,7 @@ export class BarcodeScannerService {
       return;
     }
 
-    if (this.lastKeyAt && t - this.lastKeyAt > this.config.maxInterKeyMs) {
+    if (this.lastKeyAt && t - this.lastKeyAt > Math.max(300, this.config.maxInterKeyMs * 3)) {
       this.buffer = '';
       this.firstKeyAt = t;
     } else if (this.buffer === '') {
@@ -268,8 +314,8 @@ export class BarcodeScannerService {
     }
     this.buffer += event.key;
     this.lastKeyAt = t;
-    if (this.buffer.length >= this.config.minLength && this.isFastBurst()) {
-      this.scheduleFinalize(null);
+    if (this.buffer.length >= this.config.minLength) {
+      this.scheduleFinalize(null, 250);
     } else {
       this.clearTimer();
     }

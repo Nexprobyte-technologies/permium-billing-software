@@ -1,5 +1,5 @@
 import type { Product } from '../types';
-import { encodeCode128B } from './barcode';
+import { encodeBarcode } from './barcode';
 
 export type LabelSizePreset = '55x25' | '55x30' | '55x38' | '55x50' | 'custom';
 
@@ -203,7 +203,7 @@ export function getLabelContentMetrics(
   code: string,
   settings: BarcodeLabelSettings,
 ): LabelContentMetrics {
-  const encoded = encodeCode128B(code);
+  const encoded = encodeBarcode(code);
   const contentWidthMm = Math.min(
     P58D_PRINTABLE_WIDTH_MM,
     Math.max(0, settings.widthMm - settings.marginMm * 2),

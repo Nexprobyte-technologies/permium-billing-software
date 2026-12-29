@@ -153,26 +153,26 @@ export function defaultScanners(): ScannerProfile[] {
   return [
     {
       id: SCANNER_IDS.t2600,
-      name: 'Tenkoto T-2600 Scanner',
-      brand: 'Tenkoto',
+      name: 'Orange Scanner - Model: T-2600',
+      brand: 'Orange',
       model: 'T-2600',
       mode: 'hid',
       suffix: 'enter',
       enabled: true,
       minLength: 4,
-      maxInterKeyMs: 80,
+      maxInterKeyMs: 150,
       baudRate: 9600,
     },
     {
       id: SCANNER_IDS.t6900,
-      name: 'Tenkoto T-6900 Scanner',
-      brand: 'Tenkoto',
+      name: 'Blue Scanner - Model: T-6900',
+      brand: 'Blue',
       model: 'T-6900',
       mode: 'hid',
       suffix: 'enter',
       enabled: true,
       minLength: 4,
-      maxInterKeyMs: 80,
+      maxInterKeyMs: 150,
       baudRate: 9600,
     },
   ];
@@ -258,6 +258,11 @@ function normalizeScanner(raw: unknown, fallback: ScannerProfile): ScannerProfil
   };
 }
 
+const LEGACY_SCANNER_NAMES: Record<string, string> = {
+  'Tenkoto T-2600 Scanner': 'Orange Scanner - Model: T-2600',
+  'Tenkoto T-6900 Scanner': 'Blue Scanner - Model: T-6900',
+};
+
 function normalizePrinter(raw: unknown, fallback: PrinterProfile): PrinterProfile {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const connectionType = VALID_CONNECTION_TYPES.includes(obj.connectionType as PrinterConnectionType)
@@ -306,7 +311,13 @@ export function normalizeHardwareSettings(raw: unknown): HardwareSettings {
     const found = rawScanners.find(
       (item) => item && typeof item === 'object' && (item as Record<string, unknown>).id === fallback.id,
     );
-    return normalizeScanner(found, fallback);
+    const normalized = normalizeScanner(found, fallback);
+    if (LEGACY_SCANNER_NAMES[normalized.name]) {
+      normalized.name = LEGACY_SCANNER_NAMES[normalized.name];
+    }
+    if (!normalized.brand && fallback.brand) normalized.brand = fallback.brand;
+    if (!normalized.model && fallback.model) normalized.model = fallback.model;
+    return normalized;
   });
   // Preserve any additional user-defined scanners beyond the two defaults.
   for (const item of rawScanners) {

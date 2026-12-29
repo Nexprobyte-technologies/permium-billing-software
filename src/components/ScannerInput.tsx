@@ -53,13 +53,10 @@ export default function ScannerInput({
   };
 
   useEffect(() => {
-    if (autoFocus) {
-      const timer = window.setTimeout(() => {
-        internalRef.current?.focus();
-      }, 50);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
+    if (!autoFocus) return undefined;
+    const focus = () => internalRef.current?.focus();
+    const timers = [0, 120, 350].map((ms) => window.setTimeout(focus, ms));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [autoFocus]);
 
   useEffect(() => {
@@ -100,6 +97,20 @@ export default function ScannerInput({
       data-scanner-id={scannerId}
       value={currentValue}
       onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== 'Tab') return;
+        const raw = String(e.currentTarget.value ?? '').trim();
+        if (!raw) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setValue('');
+        onScanRef.current(raw, {
+          code: raw,
+          source: 'scanner-input',
+          scannerId,
+          at: Date.now(),
+        });
+      }}
       onPaste={(e) => {
         const pasted = e.clipboardData.getData('text');
         if (!pasted) return;

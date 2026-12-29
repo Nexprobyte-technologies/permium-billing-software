@@ -1,5 +1,5 @@
 import type { Product } from '../types';
-import { encodeCode128B } from './barcode';
+import { encodeBarcode } from './barcode';
 import {
   P58D_PRINTABLE_WIDTH_MM,
   getProductLabelCode,
@@ -187,7 +187,7 @@ export function renderBarcodeLabelCanvas(
   }
 
   if (code) {
-    const encoded = encodeCode128B(code);
+    const encoded = encodeBarcode(code);
     blocks.push({
       kind: 'barcode',
       widths: encoded.widths,

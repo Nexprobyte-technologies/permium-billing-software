@@ -113,6 +113,28 @@ function getOwnedWorkspace(
   );
 }
 
+function healWorkspaceBarcodes(ws: BusinessWorkspace): boolean {
+  const existing = ws.products
+    .flatMap((p) => [String(p.barcode || '').trim(), ...(p.altBarcodes || [])])
+    .filter(Boolean);
+  let changed = false;
+  for (const product of ws.products) {
+    const current = normalizeBarcodeValue(product.barcode);
+    if (current) {
+      if (current !== product.barcode) {
+        product.barcode = current;
+        changed = true;
+      }
+      continue;
+    }
+    const code = generateUniqueBarcode(existing);
+    existing.push(code);
+    product.barcode = code;
+    changed = true;
+  }
+  return changed;
+}
+
 function hasPermission(
   ws: BusinessWorkspace,
   role: RoleName | undefined,
@@ -296,6 +318,7 @@ async function startServer() {
     for (const ws of owned) {
       const logs = runDueRecurringForWorkspace(store, ws);
       if (logs.length > 0) changed = true;
+      if (healWorkspaceBarcodes(ws)) changed = true;
     }
     if (changed) saveStore(store);
 
@@ -315,6 +338,7 @@ async function startServer() {
     for (const ws of owned) {
       const logs = runDueRecurringForWorkspace(store, ws);
       if (logs.length > 0) changed = true;
+      if (healWorkspaceBarcodes(ws)) changed = true;
     }
     if (changed) saveStore(store);
 
@@ -353,6 +377,7 @@ async function startServer() {
     for (const ws of owned) {
       const logs = runDueRecurringForWorkspace(store, ws);
       if (logs.length > 0) changed = true;
+      if (healWorkspaceBarcodes(ws)) changed = true;
     }
     if (changed) saveStore(store);
     res.json({ businesses: owned });
@@ -431,7 +456,7 @@ async function startServer() {
     const fp = body.firstProduct as Record<string, unknown> | undefined;
     if (fp && typeof fp.name === 'string' && fp.name.trim()) {
       const prodId = allocateId(store);
-      const barcode = generateUniqueBarcode([]);
+      const barcode = normalizeBarcodeValue(fp.barcode) || generateUniqueBarcode([]);
       workspace.products.push({
         id: prodId,
         name: fp.name.trim(),
@@ -464,7 +489,8 @@ async function startServer() {
       return;
     }
     const logs = runDueRecurringForWorkspace(store, ws);
-    if (logs.length > 0) saveStore(store);
+    const healed = healWorkspaceBarcodes(ws);
+    if (logs.length > 0 || healed) saveStore(store);
     res.json({ business: ws });
   });
 

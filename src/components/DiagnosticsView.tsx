@@ -163,8 +163,9 @@ export default function DiagnosticsView({
             <ScanBarcode size={16} /> Scanner input test
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Focus the field below and scan with the Tenkoto T-2600 (1D/2D/QR) or T-6900 (1D /
-            Code 128). USB HID scanners type like a keyboard; the service detects scanner speed and
+            Focus the field below and scan with the Orange Scanner - Model: T-2600 (1D/2D/QR) or
+            Blue Scanner - Model: T-6900 (1D / Code 128). USB HID scanners type like a keyboard;
+            the service detects scanner speed and
             emits one clean barcode value preserving leading zeros. Serial-mode scanners must be
             connected from Hardware Settings.
           </p>
@@ -540,7 +541,7 @@ export default function DiagnosticsView({
                 Inventory exactly matches the printed label value (including leading zeros).
               </p>
               <p>
-                <b>QR / 2D codes (T-2600):</b> The scanner must be configured by its manufacturer
+                <b>QR / 2D codes (Orange Scanner T-2600):</b> The scanner must be configured by its manufacturer
                 configuration barcode to enable QR/2D output and a keyboard (HID) suffix of Enter or
                 Tab. The billing website receives whatever text the scanner outputs, so QR content
                 must match the stored product barcode or SKU (or an alternate barcode).
