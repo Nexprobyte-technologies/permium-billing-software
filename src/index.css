@@ -2479,3 +2479,174 @@ html:not(.dark) .onboarding-page {
     white-space: normal;
   }
 }
+
+/* ---------- Auth flow steps (Login -> Sign Up -> Business Setup) ---------- */
+.flow-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px 5px 5px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #111827;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.12);
+}
+
+.flow-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #7c3aed, #2563eb);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.flow-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(129, 140, 248, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: #a5b4fc;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.flow-step.active {
+  color: #ffffff;
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.4), rgba(6, 182, 212, 0.2));
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
+.flow-step-num-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.12);
+  color: #c7d2fe;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.flow-step.active .flow-step-num-badge {
+  background: linear-gradient(135deg, #7c3aed, #06b6d4);
+  color: #ffffff;
+}
+
+.onboarding-card .flow-step-badge {
+  margin-bottom: 12px;
+}
+
+/* ---------- Shared auth/setup pagination + responsive layout ---------- */
+.auth-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.auth-page-dot {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: #e5e7eb;
+}
+
+.auth-page-dot.active {
+  background: linear-gradient(90deg, #7c3aed, #2563eb, #06b6d4);
+}
+
+.auth-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.auth-setup-grid .auth-span-2 {
+  grid-column: 1 / -1;
+}
+
+.auth-setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.auth-setup-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .auth-page {
+    padding: 12px 0 !important;
+  }
+
+  .auth-page .auth-layout {
+    gap: 16px;
+  }
+
+  .auth-page .auth-hero {
+    padding: 22px 20px !important;
+    border-radius: 20px !important;
+  }
+
+  .auth-page .auth-hero h1 {
+    font-size: 28px !important;
+  }
+
+  .auth-page .auth-card {
+    padding: 16px !important;
+    border-radius: 18px !important;
+  }
+
+  .auth-page .auth-card .btn {
+    min-height: 44px;
+  }
+
+  .auth-setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
+  }
+
+  .auth-setup-grid .auth-span-2 {
+    grid-column: auto;
+  }
+
+  .auth-setup-actions {
+    flex-direction: column-reverse;
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .auth-setup-actions .btn {
+    width: 100%;
+  }
+}

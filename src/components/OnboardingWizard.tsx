@@ -1,32 +1,57 @@
 import { useState, type ChangeEvent } from 'react';
 import { ArrowRight, Check, Moon, Store, Sun, X } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, setActiveRole, setSessionToken } from '../lib/api';
 import { SHOPIQ_LOGO } from '../lib/brand';
 import { GST_RATES, INDIAN_STATES } from '../lib/billing';
-import type { BusinessWorkspace, TaxMode } from '../types';
+import type { RegistrationDraft } from '../lib/registrationDraft';
+import type { BusinessWorkspace, PublicUser, RoleName, TaxMode } from '../types';
 
 interface OnboardingWizardProps {
   modal?: boolean;
+  accountSetup?: boolean;
   initialBrandName?: string;
   initialOwner?: string;
   initialPhone?: string;
   initialEmail?: string;
+  initialAddress?: string;
+  initialState?: string;
+  initialCurrency?: string;
+  initialPassword?: string;
+  initialConfirm?: string;
   dark?: boolean;
   onToggleDark?: () => void;
   onClose?: () => void;
+  onBackToRegistration?: () => void;
+  onDraftChange?: (patch: Partial<RegistrationDraft>) => void;
+  onAuthenticated?: (payload: {
+    token: string;
+    role: RoleName;
+    user: PublicUser;
+    businesses: BusinessWorkspace[];
+    toast?: string;
+  }) => void;
   onCreated: (business: BusinessWorkspace) => void;
   notify: (msg: string) => void;
 }
 
 export default function OnboardingWizard({
   modal = false,
+  accountSetup = false,
   initialBrandName = '',
   initialOwner = '',
   initialPhone = '',
   initialEmail = '',
+  initialAddress = '',
+  initialState = 'Maharashtra',
+  initialCurrency = '₹',
+  initialPassword = '',
+  initialConfirm = '',
   dark = true,
   onToggleDark,
   onClose,
+  onBackToRegistration,
+  onDraftChange,
+  onAuthenticated,
   onCreated,
   notify,
 }: OnboardingWizardProps) {
@@ -39,10 +64,12 @@ export default function OnboardingWizard({
   const [gstin, setGstin] = useState('');
   const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState(initialEmail);
-  const [address, setAddress] = useState('');
-  const [state, setState] = useState('Maharashtra');
-  const [invoicePrefix, setInvoicePrefix] = useState('INV');
-  const [currency, setCurrency] = useState('₹');
+  const [address, setAddress] = useState(initialAddress);
+  const [state, setState] = useState(initialState);
+  const [invoicePrefix, setInvoicePrefix] = useState('INV-');
+  const [currency, setCurrency] = useState(initialCurrency);
+  const [password, setPassword] = useState(initialPassword);
+  const [confirm, setConfirm] = useState(initialConfirm);
 
   const [prodName, setProdName] = useState('');
   const [prodSku, setProdSku] = useState('');
@@ -117,6 +144,321 @@ export default function OnboardingWizard({
     }
   };
 
+  const submitAccountSetup = async () => {
+    if (!brandName.trim()) {
+      notify('Brand name is required.');
+      return;
+    }
+    if (taxMode === 'GST' && !gstin.trim()) {
+      notify('Enter GSTIN or switch tax mode to Non-GST.');
+      return;
+    }
+    if (!invoicePrefix.trim()) {
+      notify('Invoice prefix is required.');
+      return;
+    }
+    if (!password || !confirm) {
+      notify('All fields are required');
+      return;
+    }
+    if (password.length < 4) {
+      notify('Password must be at least 4 characters');
+      return;
+    }
+    if (password !== confirm) {
+      notify('Passwords do not match');
+      return;
+    }
+
+    setSaving(true);
+    let tokenIssued = false;
+    try {
+      const signup = await api.signup({
+        name: owner.trim(),
+        businessName: brandName.trim(),
+        mobile: phone.trim(),
+        email: email.trim(),
+        password,
+      });
+      setSessionToken(signup.token);
+      setActiveRole(signup.role);
+      tokenIssued = true;
+
+      const { business } = await api.createBusiness({
+        brandName: brandName.trim(),
+        owner: owner.trim(),
+        logo: '',
+        taxMode,
+        gstin: taxMode === 'GST' ? gstin.trim() : 'Non-GST',
+        phone: phone.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        state,
+        invoicePrefix: invoicePrefix.trim().toUpperCase(),
+        currency: currency || '₹',
+        firstProduct: null,
+      });
+
+      onDraftChange?.({
+        name: owner,
+        businessName: brandName,
+        mobile: phone,
+        email,
+        address,
+        state,
+        currency,
+        password,
+        confirm,
+      });
+
+      if (onAuthenticated) {
+        onAuthenticated({
+          token: signup.token,
+          role: signup.role,
+          user: signup.user,
+          businesses: [business],
+          toast: 'Account created successfully',
+        });
+      } else {
+        onCreated(business);
+      }
+    } catch (err) {
+      if (tokenIssued) {
+        setSessionToken(null);
+      }
+      notify(err instanceof Error ? err.message : 'Could not create account.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAccountSetupBack = () => {
+    onDraftChange?.({
+      name: owner,
+      businessName: brandName,
+      mobile: phone,
+      email,
+      address,
+      state,
+      currency,
+      password,
+      confirm,
+    });
+    onBackToRegistration?.();
+  };
+
+  if (accountSetup) {
+    const heroFeatures = [
+      { name: 'Smart Billing', desc: 'Create GST and non-GST bills in seconds.' },
+      { name: 'GST & Non-GST', desc: 'GST and non-GST billing with correct tax split.' },
+      { name: 'Inventory', desc: 'Track stock, low stock and reorder levels.' },
+      { name: 'POS', desc: 'Fast counter billing for walk-in customers.' },
+    ];
+
+    return (
+      <div
+        className={`${dark ? 'app-dark' : 'app-light'} auth-page`}
+        style={{
+          minHeight: '100dvh',
+          paddingTop: 'var(--safe-area-inset-top)',
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
+          <div className="auth-layout">
+            <aside className="auth-hero rise">
+              <div
+                className="text-[34px] sm:text-[40px] font-bold leading-none"
+                style={{ fontFamily: 'Poppins, Inter, sans-serif' }}
+              >
+                Shop<span className="grad-text">iQ</span>
+              </div>
+
+              <h1 className="text-[clamp(28px,4.4vw,44px)] leading-[1.08] mt-6">
+                One Platform.
+                <br />
+                <span className="grad-text">Complete Business Control.</span>
+              </h1>
+
+              <p className="mt-4 text-sm leading-relaxed max-w-md" style={{ color: '#C7D2FE' }}>
+                Smart billing, inventory, customers and growth — all in one place.
+              </p>
+
+              <div className="mt-7 space-y-1">
+                {heroFeatures.map((feature) => (
+                  <div key={feature.name} className="auth-feature-row">
+                    <span className="auth-feature-check">
+                      <Check size={14} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-white">{feature.name}</span>
+                      <span className="block text-[13px]" style={{ color: '#A5B4FC' }}>
+                        {feature.desc}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </aside>
+
+            <section className="auth-card p-6 sm:p-8 rise" style={{ animationDelay: '.08s' }}>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div
+                  className="flex items-center gap-2 font-bold text-lg"
+                  style={{ color: 'var(--auth-text, #111827)' }}
+                >
+                  <Store size={20} color="#7C3AED" /> Business Setup
+                </div>
+                {onToggleDark && (
+                  <button
+                    type="button"
+                    onClick={onToggleDark}
+                    aria-label="Switch colour theme"
+                    title="Switch colour theme"
+                    className="auth-lang-btn btn !p-2.5 flex items-center justify-center"
+                  >
+                    {dark ? <Sun size={16} /> : <Moon size={16} />}
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="mt-5 rounded-2xl px-4 py-3 text-[13.5px] font-bold text-white"
+                style={{ background: 'linear-gradient(90deg,#7C3AED,#2563EB,#06B6D4)' }}
+              >
+                Tax &amp; Invoice Details
+              </div>
+
+              <div className="auth-pagination" aria-label="Page 3 of 3">
+                {[0, 1, 2].map((idx) => (
+                  <span key={idx} className={`auth-page-dot ${idx === 2 ? 'active' : ''}`} />
+                ))}
+              </div>
+
+              <div className="auth-setup-grid">
+                <div className="auth-span-2">
+                  <label className="lbl">Tax Mode</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['GST', 'NON-GST'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setTaxMode(mode)}
+                        className="py-3 rounded-xl text-[14px] font-bold border"
+                        style={
+                          taxMode === mode
+                            ? {
+                                background: 'linear-gradient(90deg,#7C3AED,#2563EB)',
+                                color: '#ffffff',
+                                borderColor: 'transparent',
+                              }
+                            : {
+                                background: '#f8fafc',
+                                color: '#6B7280',
+                                borderColor: '#e5e7eb',
+                              }
+                        }
+                      >
+                        {mode === 'GST' ? 'GST' : 'Non-GST'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {taxMode === 'GST' && (
+                  <div className="auth-span-2">
+                    <label className="lbl" htmlFor="setup-gstin">
+                      GSTIN *
+                    </label>
+                    <input
+                      id="setup-gstin"
+                      className="input font-mono"
+                      value={gstin}
+                      onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                      placeholder="15-character GSTIN"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="lbl" htmlFor="setup-prefix">
+                    Invoice Prefix
+                  </label>
+                  <input
+                    id="setup-prefix"
+                    className="input uppercase"
+                    value={invoicePrefix}
+                    onChange={(e) => setInvoicePrefix(e.target.value)}
+                    placeholder="INV-"
+                  />
+                </div>
+                <div>
+                  <label className="lbl" htmlFor="setup-currency">
+                    Currency
+                  </label>
+                  <select
+                    id="setup-currency"
+                    className="input"
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                  >
+                    <option value="₹">₹ Rupee (INR)</option>
+                    <option value="$">$ Dollar (USD)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="lbl" htmlFor="setup-password">
+                    Password *
+                  </label>
+                  <input
+                    id="setup-password"
+                    type="password"
+                    className="input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 4 characters"
+                  />
+                </div>
+                <div>
+                  <label className="lbl" htmlFor="setup-confirm">
+                    Confirm Password *
+                  </label>
+                  <input
+                    id="setup-confirm"
+                    type="password"
+                    className="input"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    placeholder="Re-enter password"
+                  />
+                </div>
+              </div>
+
+              <div className="auth-setup-actions">
+                <button
+                  type="button"
+                  onClick={handleAccountSetupBack}
+                  className="btn !py-3 flex-1 justify-center"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={submitAccountSetup}
+                  className="btn btn-grad !py-3 flex-1 justify-center disabled:opacity-60"
+                >
+                  <span>{saving ? 'Creating Account...' : 'Create Account'}</span>
+                  <ArrowRight size={17} />
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const cardContent = (
     <div className="onboarding-card w-full max-w-[680px] p-6">
       <div className="flex items-start justify-between gap-3">
@@ -125,7 +467,7 @@ export default function OnboardingWizard({
             {modal ? 'Add New Business' : 'Set up your business workspace'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Step {step} of 3 · Each business starts empty and stays isolated.
+            Each business starts empty and stays isolated.
           </p>
         </div>
         <div className="flex items-center gap-2">

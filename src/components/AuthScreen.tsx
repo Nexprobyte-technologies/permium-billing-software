@@ -18,6 +18,12 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { LANDING_LANGUAGES } from '../lib/brand';
+import { INDIAN_STATES } from '../lib/billing';
+import {
+  DEFAULT_REGISTRATION_CURRENCY,
+  DEFAULT_REGISTRATION_STATE,
+  type RegistrationDraft,
+} from '../lib/registrationDraft';
 import type { BusinessWorkspace, PublicUser, RoleName } from '../types';
 
 interface AuthScreenProps {
@@ -25,6 +31,10 @@ interface AuthScreenProps {
   onToggleDark: () => void;
   language: string;
   onLanguageChange: (language: string) => void;
+  initialTab?: 'login' | 'signup';
+  initialRegistration?: RegistrationDraft;
+  onRegistrationDraft?: (draft: RegistrationDraft) => void;
+  onContinueToSetup?: () => void;
   onAuthenticated: (payload: {
     token: string;
     role: RoleName;
@@ -460,16 +470,34 @@ export default function AuthScreen({
   onToggleDark,
   language,
   onLanguageChange,
+  initialTab = 'login',
+  initialRegistration,
+  onRegistrationDraft,
+  onContinueToSetup,
   onAuthenticated,
 }: AuthScreenProps) {
-  const [tab, setTab] = useState<'login' | 'signup'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [businessName, setBusinessName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [tab, setTab] = useState<'login' | 'signup'>(initialTab);
+  const [email, setEmail] = useState(initialRegistration?.email || '');
+  const [password, setPassword] = useState(initialRegistration?.password || '');
+  const [name, setName] = useState(initialRegistration?.name || '');
+  const [businessName, setBusinessName] = useState(initialRegistration?.businessName || '');
+  const [mobile, setMobile] = useState(initialRegistration?.mobile || '');
+  const [confirm, setConfirm] = useState(initialRegistration?.confirm || '');
+  const [address, setAddress] = useState(initialRegistration?.address || '');
+  const [state, setState] = useState(
+    initialRegistration?.state || DEFAULT_REGISTRATION_STATE
+  );
+  const [currency, setCurrency] = useState(
+    initialRegistration?.currency || DEFAULT_REGISTRATION_CURRENCY
+  );
+  const [acceptedTerms, setAcceptedTerms] = useState(
+    initialRegistration?.acceptedTerms ?? false
+  );
+  const [fieldErrors, setFieldErrors] = useState<{
+    address?: string;
+    state?: string;
+    currency?: string;
+  }>({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -504,10 +532,11 @@ export default function AuthScreen({
     }
   };
 
-  const handleSignup = async (e?: FormEvent) => {
+  const handleSignup = (e?: FormEvent) => {
     e?.preventDefault();
     setError('');
-    if (!name.trim() || !businessName.trim() || !mobile.trim() || !email.trim() || !password || !confirm) {
+    setSuccess('');
+    if (!name.trim() || !businessName.trim() || !mobile.trim() || !email.trim()) {
       setError('All fields are required');
       return;
     }
@@ -515,38 +544,31 @@ export default function AuthScreen({
       setError('Enter a valid email address');
       return;
     }
-    if (password.length < 4) {
-      setError('Password must be at least 4 characters');
-      return;
-    }
-    if (password !== confirm) {
-      setError('Passwords do not match');
+    const nextFieldErrors: { address?: string; state?: string; currency?: string } = {};
+    if (!address.trim()) nextFieldErrors.address = 'Address is required';
+    if (!state.trim()) nextFieldErrors.state = 'State is required';
+    if (!currency.trim()) nextFieldErrors.currency = 'Currency is required';
+    setFieldErrors(nextFieldErrors);
+    if (nextFieldErrors.address || nextFieldErrors.state || nextFieldErrors.currency) {
       return;
     }
     if (!acceptedTerms) {
       setError('Please accept the Terms and Conditions');
       return;
     }
-    setSubmitting(true);
-    try {
-      await api.signup({
-        name: name.trim(),
-        businessName: businessName.trim(),
-        mobile: mobile.trim(),
-        email: email.trim(),
-        password,
-      });
-      setError('');
-      setSuccess('Account created successfully');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to create account.';
-      setError(message);
-      if (message.toLowerCase().includes('exists')) {
-        setTab('login');
-      }
-    } finally {
-      setSubmitting(false);
-    }
+    onRegistrationDraft?.({
+      name,
+      businessName,
+      mobile,
+      email,
+      address,
+      state,
+      currency,
+      password,
+      confirm,
+      acceptedTerms,
+    });
+    onContinueToSetup?.();
   };
 
   return (
@@ -594,14 +616,15 @@ export default function AuthScreen({
                 </div>
               ))}
             </div>
+
           </aside>
 
           <section className="auth-card p-6 sm:p-8 rise" style={{ animationDelay: '.08s' }}>
             <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div
-                  className="flex items-center gap-2 font-bold text-lg"
-                  style={{ color: 'var(--auth-text, #111827)' }}
-                >
+              <div
+                className="flex items-center gap-2 font-bold text-lg"
+                style={{ color: 'var(--auth-text, #111827)' }}
+              >
                 <ShieldCheck size={20} color="#7C3AED" />{' '}
                 {tab === 'login' ? t('secureLogin') : t('createAccount')}
               </div>
@@ -655,6 +678,19 @@ export default function AuthScreen({
               style={{ background: 'linear-gradient(90deg,#7C3AED,#2563EB,#06B6D4)' }}
             >
               {tab === 'login' ? t('businessLogin') : t('createYourAccount')}
+            </div>
+
+            <div className="auth-pagination" aria-label={tab === 'login' ? 'Page 1 of 3' : 'Page 2 of 3'}>
+              {[0, 1, 2].map((idx) => (
+                <span
+                  key={idx}
+                  className={`auth-page-dot ${
+                    (tab === 'login' && idx === 0) || (tab === 'signup' && idx === 1)
+                      ? 'active'
+                      : ''
+                  }`}
+                />
+              ))}
             </div>
 
           {tab === 'login' && (
@@ -713,30 +749,32 @@ export default function AuthScreen({
           {tab === 'signup' && (
             <form className="mt-6 space-y-4" onSubmit={handleSignup}>
               <div>
-                <label className="lbl" htmlFor="su-name">
-                  Full Name
-                </label>
-                <input
-                  id="su-name"
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
-              <div>
                 <label className="lbl" htmlFor="su-biz">
-                  Business Name
+                  Brand Name *
                 </label>
                 <input
                   id="su-biz"
                   className="input"
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
+                  placeholder="e.g. ABC Store"
+                />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-name">
+                  Owner Name *
+                </label>
+                <input
+                  id="su-name"
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Full name"
                 />
               </div>
               <div>
                 <label className="lbl" htmlFor="su-mobile">
-                  Mobile Number
+                  Phone Number *
                 </label>
                 <input
                   id="su-mobile"
@@ -749,7 +787,7 @@ export default function AuthScreen({
               </div>
               <div>
                 <label className="lbl" htmlFor="su-email">
-                  {t('email')}
+                  Email Address *
                 </label>
                 <input
                   id="su-email"
@@ -761,30 +799,73 @@ export default function AuthScreen({
                 />
               </div>
               <div>
-                <label className="lbl" htmlFor="su-pass">
-                  {t('password')}
+                <label className="lbl" htmlFor="su-address">
+                  Address *
                 </label>
                 <input
-                  id="su-pass"
-                  type="password"
+                  id="su-address"
                   className="input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  value={address}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (fieldErrors.address) setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                  }}
+                  placeholder="Enter complete address"
                 />
+                {fieldErrors.address && (
+                  <div className="text-xs font-semibold mt-1" style={{ color: '#DC2626' }}>
+                    {fieldErrors.address}
+                  </div>
+                )}
               </div>
               <div>
-                <label className="lbl" htmlFor="su-confirm">
-                  Confirm Password
+                <label className="lbl" htmlFor="su-state">
+                  State *
                 </label>
-                <input
-                  id="su-confirm"
-                  type="password"
+                <select
+                  id="su-state"
                   className="input"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  placeholder="••••••••"
-                />
+                  value={state}
+                  onChange={(e) => {
+                    setState(e.target.value);
+                    if (fieldErrors.state) setFieldErrors((prev) => ({ ...prev, state: undefined }));
+                  }}
+                >
+                  <option value="">Select State</option>
+                  {INDIAN_STATES.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.state && (
+                  <div className="text-xs font-semibold mt-1" style={{ color: '#DC2626' }}>
+                    {fieldErrors.state}
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="lbl" htmlFor="su-currency">
+                  Currency *
+                </label>
+                <select
+                  id="su-currency"
+                  className="input"
+                  value={currency}
+                  onChange={(e) => {
+                    setCurrency(e.target.value);
+                    if (fieldErrors.currency) setFieldErrors((prev) => ({ ...prev, currency: undefined }));
+                  }}
+                >
+                  <option value="">Select Currency</option>
+                  <option value="₹">₹ Rupee (INR)</option>
+                  <option value="$">$ Dollar (USD)</option>
+                </select>
+                {fieldErrors.currency && (
+                  <div className="text-xs font-semibold mt-1" style={{ color: '#DC2626' }}>
+                    {fieldErrors.currency}
+                  </div>
+                )}
               </div>
               <label className="flex items-start gap-2 text-[13px] font-semibold cursor-pointer">
                 <input
@@ -808,9 +889,8 @@ export default function AuthScreen({
               <button
                 type="submit"
                 className="btn btn-grad w-full !py-3.5 !text-[15px]"
-                disabled={submitting}
               >
-                {submitting ? 'Creating Account...' : t('createAccount')} <ArrowRight size={17} />
+                Continue <ArrowRight size={17} />
               </button>
               <button
                 type="button"

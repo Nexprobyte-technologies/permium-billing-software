@@ -7,6 +7,11 @@ import {
 } from './lib/api';
 import { NON_STOCK_DOC_TYPES, todayIso } from './lib/billing';
 import { applyLanguage, getStoredLanguage } from './lib/i18n';
+import {
+  DEFAULT_REGISTRATION_CURRENCY,
+  DEFAULT_REGISTRATION_STATE,
+  type RegistrationDraft,
+} from './lib/registrationDraft';
 import AICopilotView from './components/AICopilotView';
 import AuthScreen from './components/AuthScreen';
 import { AutomatedInvoicingView } from './components/AutomatedInvoicingView';
@@ -53,6 +58,9 @@ export default function App() {
   const [addBizOpen, setAddBizOpen] = useState(false);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
   const [toast, setToast] = useState('');
+  const [authTab, setAuthTab] = useState<'login' | 'signup'>('login');
+  const [registrationDraft, setRegistrationDraft] = useState<RegistrationDraft | null>(null);
+  const [preAuthSetup, setPreAuthSetup] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const userRef = useRef<PublicUser | null>(null);
@@ -188,9 +196,44 @@ export default function App() {
     setActiveBusinessId(payload.businesses[0]?.profile.id ?? null);
     setView('dashboard');
     setHistory([]);
+    setPreAuthSetup(false);
     if (payload.toast) {
       notify(payload.toast);
     }
+  };
+
+  const handleRegistrationDraft = (draft: RegistrationDraft) => {
+    setRegistrationDraft(draft);
+  };
+
+  const handleDraftChange = (patch: Partial<RegistrationDraft>) => {
+    setRegistrationDraft((prev) => ({
+      ...(prev ?? {
+        name: '',
+        businessName: '',
+        mobile: '',
+        email: '',
+        address: '',
+        state: DEFAULT_REGISTRATION_STATE,
+        currency: DEFAULT_REGISTRATION_CURRENCY,
+      }),
+      ...patch,
+    }));
+  };
+
+  const handleContinueToSetup = () => {
+    setPreAuthSetup(true);
+  };
+
+  const handleBackToRegistration = () => {
+    setSessionToken(null);
+    setPreAuthSetup(false);
+    setAuthTab('signup');
+    setUser(null);
+    setBusinesses([]);
+    setActiveBusinessId(null);
+    setHistory([]);
+    setView('dashboard');
   };
 
   const handleLogout = async () => {
@@ -207,6 +250,9 @@ export default function App() {
     setAddBizOpen(false);
     setHistory([]);
     setView('dashboard');
+    setPreAuthSetup(false);
+    setAuthTab('login');
+    setRegistrationDraft(null);
   };
 
   const handleRoleChange = (role: RoleName) => {
@@ -243,6 +289,37 @@ export default function App() {
     setView('dashboard');
   };
 
+  if (!user && preAuthSetup && registrationDraft) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+        <OnboardingWizard
+          accountSetup
+          initialBrandName={registrationDraft.businessName}
+          initialOwner={registrationDraft.name}
+          initialPhone={registrationDraft.mobile}
+          initialEmail={registrationDraft.email}
+          initialAddress={registrationDraft.address}
+          initialState={registrationDraft.state}
+          initialCurrency={registrationDraft.currency}
+          initialPassword={registrationDraft.password || ''}
+          initialConfirm={registrationDraft.confirm || ''}
+          dark={dark}
+          onToggleDark={() => setDark((d) => !d)}
+          onBackToRegistration={handleBackToRegistration}
+          onDraftChange={handleDraftChange}
+          onAuthenticated={handleAuthenticated}
+          onCreated={handleBusinessCreated}
+          notify={notify}
+        />
+        {toast && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold shadow-lg">
+            {toast}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <AuthScreen
@@ -250,6 +327,10 @@ export default function App() {
         onToggleDark={() => setDark((d) => !d)}
         language={language}
         onLanguageChange={setLanguage}
+        initialTab={authTab}
+        initialRegistration={registrationDraft ?? undefined}
+        onRegistrationDraft={handleRegistrationDraft}
+        onContinueToSetup={handleContinueToSetup}
         onAuthenticated={handleAuthenticated}
       />
     );

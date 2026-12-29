@@ -1,6 +1,6 @@
 {
   "nextBusinessId": 1,
-  "nextRecordId": 159,
+  "nextRecordId": 161,
   "users": [
     {
       "id": 100,
@@ -34,6 +34,17 @@
       "passwordSalt": "c55580d99ba33184e348eefccb30bff2",
       "twoFactorEnabled": false,
       "createdAt": "2026-12-19T06:24:54.006Z"
+    },
+    {
+      "id": 159,
+      "name": "Bala",
+      "businessName": "Nexprobyte",
+      "mobile": "9874563210",
+      "email": "admin1@gmail.com",
+      "passwordHash": "78909a32da02f962ba2bdc657bb8d9751d46446ecffde1efadf1ee04f5009db39f61e14b2ad7fc4fe74141bcf1c46f61c706a30f9dac7add3dbd7a4680b94ecf",
+      "passwordSalt": "12ed75f5e7d0b9b5e59b06d51a91373b",
+      "twoFactorEnabled": false,
+      "createdAt": "2026-12-29T08:11:35.295Z"
     }
   ],
   "businesses": [
@@ -1739,6 +1750,179 @@
           "status": "Settled"
         }
       ]
+    },
+    {
+      "profile": {
+        "id": 160,
+        "ownerUserId": 159,
+        "brandName": "Nexprobyte",
+        "logo": "",
+        "taxMode": "NON-GST",
+        "gstin": "Non-GST",
+        "phone": "9874563210",
+        "email": "admin1@gmail.com",
+        "address": "Q No.- 341, Near Mahila Thana,",
+        "state": "Tamil Nadu",
+        "invoicePrefix": "INV-",
+        "currency": "₹",
+        "accent": "#2563EB",
+        "active": true,
+        "owner": "Bala",
+        "city": "Tamil Nadu",
+        "users": 1,
+        "invoiceTemplate": "Premium Gradient",
+        "rolePermissions": {
+          "Owner": {
+            "createBills": true,
+            "editInventory": true,
+            "viewReports": true,
+            "managePurchases": true,
+            "gstReports": true
+          },
+          "Manager": {
+            "createBills": true,
+            "editInventory": true,
+            "viewReports": true,
+            "managePurchases": true,
+            "gstReports": false
+          },
+          "Cashier": {
+            "createBills": true,
+            "editInventory": false,
+            "viewReports": false,
+            "managePurchases": false,
+            "gstReports": false
+          },
+          "Accountant": {
+            "createBills": false,
+            "editInventory": false,
+            "viewReports": true,
+            "managePurchases": false,
+            "gstReports": true
+          }
+        },
+        "revenue": 0,
+        "hardware": {
+          "scanners": [
+            {
+              "id": "tenkoto-t2600",
+              "name": "Orange Scanner - Model: T-2600",
+              "brand": "Orange",
+              "model": "T-2600",
+              "mode": "hid",
+              "suffix": "enter",
+              "enabled": true,
+              "minLength": 4,
+              "maxInterKeyMs": 150,
+              "baudRate": 9600
+            },
+            {
+              "id": "tenkoto-t6900",
+              "name": "Blue Scanner - Model: T-6900",
+              "brand": "Blue",
+              "model": "T-6900",
+              "mode": "hid",
+              "suffix": "enter",
+              "enabled": true,
+              "minLength": 4,
+              "maxInterKeyMs": 150,
+              "baudRate": 9600
+            }
+          ],
+          "printers": [
+            {
+              "id": "posiflow-58",
+              "role": "receipt",
+              "displayName": "POSIFLOW 58mm Receipt Printer",
+              "brand": "POSIFLOW",
+              "model": "58printer",
+              "windowsDriverName": "POS-58",
+              "connectionType": "windows-driver",
+              "paperWidthMm": 58,
+              "printableWidthMm": 48,
+              "density": 2,
+              "fontSize": 2,
+              "bold": true,
+              "directPrintEnabled": false,
+              "enabled": true,
+              "bridgeUrl": "http://127.0.0.1:9100",
+              "windowsPrinterName": "POS-58",
+              "networkHost": "192.168.1.100",
+              "networkPort": 9100,
+              "comPort": "COM3",
+              "baudRate": 9600,
+              "bluetoothDeviceNamePrefix": "",
+              "bluetoothServiceUuid": "",
+              "bluetoothCharacteristicUuid": ""
+            },
+            {
+              "id": "p58d-label",
+              "role": "label",
+              "displayName": "P58D Barcode Label Printer",
+              "brand": "Shreyans",
+              "model": "P58D / SRS58D",
+              "windowsDriverName": "",
+              "connectionType": "browser-print",
+              "paperWidthMm": 58,
+              "printableWidthMm": 48,
+              "density": 2,
+              "fontSize": 2,
+              "bold": true,
+              "directPrintEnabled": false,
+              "enabled": true,
+              "bridgeUrl": "http://127.0.0.1:9100",
+              "windowsPrinterName": "",
+              "networkHost": "",
+              "networkPort": 9100,
+              "comPort": "",
+              "baudRate": 9600,
+              "bluetoothDeviceNamePrefix": "",
+              "bluetoothServiceUuid": "",
+              "bluetoothCharacteristicUuid": ""
+            },
+            {
+              "id": "printer-2",
+              "role": "receipt",
+              "displayName": "Second Thermal Printer (Configure)",
+              "brand": "",
+              "model": "",
+              "windowsDriverName": "",
+              "connectionType": "windows-driver",
+              "paperWidthMm": 58,
+              "printableWidthMm": 48,
+              "density": 2,
+              "fontSize": 2,
+              "bold": true,
+              "directPrintEnabled": false,
+              "enabled": true,
+              "bridgeUrl": "http://127.0.0.1:9100",
+              "windowsPrinterName": "",
+              "networkHost": "",
+              "networkPort": 9100,
+              "comPort": "",
+              "baudRate": 9600,
+              "bluetoothDeviceNamePrefix": "",
+              "bluetoothServiceUuid": "",
+              "bluetoothCharacteristicUuid": ""
+            }
+          ],
+          "defaultPrinterId": "posiflow-58",
+          "defaultLabelPrinterId": "p58d-label",
+          "autoPrintAfterSave": false,
+          "autoFocusScanner": true
+        }
+      },
+      "products": [],
+      "customers": [],
+      "suppliers": [],
+      "invoices": [],
+      "heldBills": [],
+      "quotes": [],
+      "purchases": [],
+      "expenses": [],
+      "recurringInvoices": [],
+      "recurringLogs": [],
+      "payments": []
     }
   ]
 }
