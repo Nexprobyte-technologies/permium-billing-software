@@ -49,7 +49,7 @@ export interface NavItemConfig {
 export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'billing', label: 'Smart Billing / POS', icon: ReceiptText },
-  { id: 'manual-billing', label: 'Manual Billing', icon: ClipboardList, parent: 'billing' },
+  { id: 'manual-billing', label: 'Manual Billing', icon: ClipboardList },
   { id: 'quotations', label: 'Quotations', icon: FileText },
   { id: 'inventory', label: 'Inventory', icon: Package },
   { id: 'purchase', label: 'Purchases', icon: ShoppingCart },
@@ -214,12 +214,9 @@ export default function LayoutShell({
                 setMobileMenuOpen(false);
               }}
               className={`navitem ${active ? 'active' : ''}`}
-              style={item.parent ? { marginLeft: 18 } : undefined}
             >
-              <Icon size={item.parent ? 15 : 18} className="shrink-0" />
-              <span className={`flex-1 truncate ${item.parent ? 'text-[13px]' : ''}`}>
-                {item.label}
-              </span>
+              <Icon size={18} className="shrink-0" />
+              <span className="flex-1 truncate">{item.label}</span>
               {item.id === 'inventory' && lowStockProducts.length > 0 && (
                 <span
                   className="ml-auto badge"
