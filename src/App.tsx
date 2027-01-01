@@ -16,6 +16,7 @@ import AICopilotView from './components/AICopilotView';
 import AuthScreen from './components/AuthScreen';
 import { AutomatedInvoicingView } from './components/AutomatedInvoicingView';
 import BillingView from './components/BillingView';
+import ManualBillingView from './components/ManualBillingView';
 import { CustomersView } from './components/CustomersView';
 import DashboardView from './components/DashboardView';
 import DiagnosticsView from './components/DiagnosticsView';
@@ -399,6 +400,16 @@ export default function App() {
             notify={notify}
             cashierName={user.name}
             onNavigate={handleNavigate}
+          />
+        )}
+
+        {view === 'manual-billing' && (
+          <ManualBillingView
+            workspace={activeWorkspace}
+            activeRole={activeRole}
+            onPreviewInvoice={setPreviewInvoice}
+            notify={notify}
+            cashierName={user.name}
           />
         )}
 

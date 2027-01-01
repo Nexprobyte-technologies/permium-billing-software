@@ -157,8 +157,8 @@ export function computeInvoiceTotals(
 
     return {
       ...line,
-      name: product ? product.name : 'Item',
-      hsn: product ? product.hsn : '—',
+      name: product ? product.name : line.name || 'Item',
+      hsn: product ? product.hsn : line.hsn || '—',
       gst,
       gross,
       discAmt,

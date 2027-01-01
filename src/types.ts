@@ -41,6 +41,7 @@ export type PaymentMethod = 'Cash' | 'UPI' | 'Card' | 'Bank Transfer' | 'Credit'
 export type ViewId =
   | 'dashboard'
   | 'billing'
+  | 'manual-billing'
   | 'quotations'
   | 'automated'
   | 'payments'
@@ -135,6 +136,9 @@ export interface InvoiceLine {
   rate: number;
   disc: number;
   gst?: number;
+  name?: string;
+  hsn?: string;
+  sku?: string;
 }
 
 export type BillLine = InvoiceLine;

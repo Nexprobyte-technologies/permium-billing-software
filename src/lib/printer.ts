@@ -52,6 +52,36 @@ function getCharsPerLine(printer: PrinterProfile): number {
   return base;
 }
 
+/**
+ * ESC/POS GS ! n character size byte.
+ * Low nibble = width multiplier, high nibble = height multiplier.
+ * Matches the Hardware UI labels: 1 normal, 2 double height, 3/4 double both.
+ */
+function getEscPosFontSizeCode(fontSize: number): number {
+  const level = Number(fontSize) || 1;
+  if (level >= 3) return 0x11;
+  if (level === 2) return 0x10;
+  return 0x00;
+}
+
+/**
+ * Invoices printed on a label-role printer (P58D / SRS58D) must use the same
+ * compact 58mm receipt formatting as the POSIFLOW receipt printer. Label-tuned
+ * font/paper settings must not make the bill print oversized at the top.
+ */
+function asReceiptPrinter(printer: PrinterProfile): PrinterProfile {
+  if (printer.role !== 'label') return printer;
+  return {
+    ...printer,
+    paperWidthMm: Math.min(Number(printer.paperWidthMm) || 58, 58),
+    printableWidthMm: Math.min(Number(printer.printableWidthMm) || 48, 48),
+    // Bill/receipt text on the P58D label printer stays normal height so it
+    // does not waste roll paper; labels are still printed at their own size.
+    fontSize: 1,
+    bold: true,
+  };
+}
+
 function wrapText(text: string, width: number): string[] {
   const clean = escposText(text);
   if (clean.length <= width) return [clean];
@@ -114,7 +144,7 @@ export function buildReceiptLines(
   printer: PrinterProfile,
   opts: ReceiptBuildOptions = {},
 ): string[] {
-  const width = getCharsPerLine(printer);
+  const width = getCharsPerLine(asReceiptPrinter(printer));
   const nonGst = isNonGstType(invoice.type);
   const computed = computeInvoiceTotals(invoice.lines, products, {
     inter: invoice.inter,
@@ -143,11 +173,12 @@ export function buildReceiptLines(
   if (invoice.phone) lines.push(`Phone: ${invoice.phone}`);
   lines.push(divider(width));
 
+  const compactItems = printer.role === 'label';
   computed.rows.forEach((row, idx) => {
     const product = products.find((p) => p.id === row.pid);
-    const sku = product?.sku || product?.barcode || `ITEM-${row.pid}`;
+    const sku = product?.sku || product?.barcode || row.sku || `ITEM-${Math.abs(row.pid)}`;
     lines.push(...wrapText(`${idx + 1}. ${row.name}`, width));
-    lines.push(`   SKU: ${sku}`);
+    if (!compactItems) lines.push(`   SKU: ${sku}`);
     lines.push(leftRight(`   ${row.qty} x ${money(row.rate)}`, money(row.amount), width));
     if (row.disc > 0) lines.push(`   Discount: ${row.disc}%`);
   });
@@ -223,7 +254,7 @@ export function buildInvoiceDocumentLines(
   lines.push('----------------------------------------------------------------------------');
   computed.rows.forEach((row, idx) => {
     const product = products.find((p) => p.id === row.pid);
-    const sku = product?.sku || product?.barcode || `ITEM-${row.pid}`;
+    const sku = product?.sku || product?.barcode || row.sku || `ITEM-${Math.abs(row.pid)}`;
     lines.push(`${idx + 1}. ${row.name}`);
     lines.push(`   SKU: ${sku}   Qty: ${row.qty}   Price: ${formatINR(row.rate)}   Total: ${formatINR(row.amount)}`);
     if (row.disc > 0) lines.push(`   Item discount: ${row.disc}%`);
@@ -266,19 +297,20 @@ function encodeEscPos(lines: string[], printer: PrinterProfile): Uint8Array {
   push(0x1b, 0x40); // initialize
   // Density command used by many 58mm ESC/POS clones (ignored safely otherwise).
   push(0x12, 0x23, Math.min(3, Math.max(0, Number(printer.density) || 0)));
-  const bodySize =
-    Number(printer.fontSize) >= 3 ? 0x11 : Number(printer.fontSize) === 2 ? 0x01 : 0x00;
-  const headerSize = Number(printer.fontSize) >= 2 ? 0x11 : 0x00;
+  const effectivePrinter = asReceiptPrinter(printer);
+  const bodySize = getEscPosFontSizeCode(effectivePrinter.fontSize);
+  const headerSize = bodySize;
+  const totalSize = bodySize;
 
   lines.forEach((line, idx) => {
     if (idx === 0) {
       setAlign(1);
       setBold(true);
       setSize(headerSize);
-      pushText(line);
+      pushText(line.trim());
       push(0x0a);
       setSize(bodySize);
-      setBold(printer.bold);
+      setBold(effectivePrinter.bold);
       return;
     }
     if (line.startsWith('---')) {
@@ -286,17 +318,17 @@ function encodeEscPos(lines: string[], printer: PrinterProfile): Uint8Array {
       setBold(false);
       pushText(line);
       push(0x0a);
-      setBold(printer.bold);
+      setBold(effectivePrinter.bold);
       return;
     }
     if (line.includes('GRAND TOTAL')) {
       setAlign(0);
       setBold(true);
-      setSize(Number(printer.fontSize) >= 2 ? 0x11 : 0x01);
+      setSize(totalSize);
       pushText(line);
       push(0x0a);
       setSize(bodySize);
-      setBold(printer.bold);
+      setBold(effectivePrinter.bold);
       return;
     }
     const trimmed = line.trim();
@@ -305,14 +337,14 @@ function encodeEscPos(lines: string[], printer: PrinterProfile): Uint8Array {
       Math.abs(line.length - trimmed.length) >= 4 &&
       !line.includes('  ');
     setAlign(centered ? 1 : 0);
-    pushText(line);
+    pushText(centered ? trimmed : line);
     push(0x0a);
   });
 
   setAlign(0);
   setBold(false);
   setSize(0x00);
-  push(0x0a, 0x0a, 0x0a);
+  push(0x0a, 0x0a);
   push(0x1d, 0x56, 0x42, 0x00); // partial cut if supported; harmless on printers without cutter
   return new Uint8Array(bytes);
 }
@@ -358,10 +390,18 @@ export function getReceiptPrinters(settings: HardwareSettings): PrinterProfile[]
 
 export function getDefaultReceiptPrinter(settings: HardwareSettings): PrinterProfile | undefined {
   const receiptPrinters = getReceiptPrinters(settings);
-  return (
+  const receiptPrinter =
     receiptPrinters.find((p) => p.id === settings.defaultPrinterId) ||
     receiptPrinters.find((p) => p.id === settings.printers.find((x) => x.role === 'receipt')?.id) ||
-    receiptPrinters[0]
+    receiptPrinters[0];
+  if (receiptPrinter) return receiptPrinter;
+  // No receipt-role printer available: fall back to the enabled P58D / label
+  // printer so manual billing and Smart Billing/POS can still print the bill
+  // with the same compact 58mm receipt layout.
+  const labelPrinters = getLabelPrinters(settings);
+  return (
+    labelPrinters.find((p) => p.id === settings.defaultLabelPrinterId) ||
+    labelPrinters[0]
   );
 }
 
