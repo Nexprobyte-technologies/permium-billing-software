@@ -16,7 +16,6 @@ import {
   Moon,
   Package,
   Plus,
-  Printer,
   ReceiptText,
   Search,
   Settings,
@@ -57,7 +56,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'finance', label: 'Finance & Expenses', icon: Wallet },
   { id: 'gst', label: 'GST Reports', icon: Landmark },
   { id: 'ai', label: 'AI Copilot', icon: Bot },
-  { id: 'hardware', label: 'Hardware / Devices', icon: Printer },
   { id: 'diagnostics', label: 'Device Diagnostics', icon: Activity },
   { id: 'settings', label: 'Settings & Roles', icon: Settings },
 ];

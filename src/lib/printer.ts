@@ -69,6 +69,18 @@ function getEscPosFontSizeCode(fontSize: number): number {
  * compact 58mm receipt formatting as the POSIFLOW receipt printer. Label-tuned
  * font/paper settings must not make the bill print oversized at the top.
  */
+/**
+ * Bluetooth receipts use a compact design to save thermal roll paper: normal
+ * single-height font (1x) and more characters per line, so lines wrap less.
+ */
+function asBluetoothCompactPrinter(printer: PrinterProfile): PrinterProfile {
+  if (printer.connectionType !== 'web-bluetooth') return printer;
+  return {
+    ...printer,
+    fontSize: 1,
+  };
+}
+
 function asReceiptPrinter(printer: PrinterProfile): PrinterProfile {
   if (printer.role !== 'label') return printer;
   return {
@@ -144,7 +156,9 @@ export function buildReceiptLines(
   printer: PrinterProfile,
   opts: ReceiptBuildOptions = {},
 ): string[] {
-  const width = getCharsPerLine(asReceiptPrinter(printer));
+  const width = getCharsPerLine(
+    asBluetoothCompactPrinter(asReceiptPrinter(printer)),
+  );
   const nonGst = isNonGstType(invoice.type);
   const computed = computeInvoiceTotals(invoice.lines, products, {
     inter: invoice.inter,
@@ -297,7 +311,11 @@ function encodeEscPos(lines: string[], printer: PrinterProfile): Uint8Array {
   push(0x1b, 0x40); // initialize
   // Density command used by many 58mm ESC/POS clones (ignored safely otherwise).
   push(0x12, 0x23, Math.min(3, Math.max(0, Number(printer.density) || 0)));
-  const effectivePrinter = asReceiptPrinter(printer);
+  const effectivePrinter = asBluetoothCompactPrinter(asReceiptPrinter(printer));
+  if (printer.connectionType === 'web-bluetooth') {
+    // Tighter line spacing (default is ~30 dots) to save roll paper.
+    push(0x1b, 0x33, 28);
+  }
   const bodySize = getEscPosFontSizeCode(effectivePrinter.fontSize);
   const headerSize = bodySize;
   const totalSize = bodySize;
@@ -344,7 +362,8 @@ function encodeEscPos(lines: string[], printer: PrinterProfile): Uint8Array {
   setAlign(0);
   setBold(false);
   setSize(0x00);
-  push(0x0a, 0x0a);
+  push(0x0a);
+  if (printer.connectionType !== 'web-bluetooth') push(0x0a);
   push(0x1d, 0x56, 0x42, 0x00); // partial cut if supported; harmless on printers without cutter
   return new Uint8Array(bytes);
 }
@@ -363,7 +382,7 @@ export function buildReceiptEscPos(
 }
 
 export function buildTestReceiptEscPos(printer: PrinterProfile, shopName?: string): Uint8Array {
-  const width = getCharsPerLine(printer);
+  const width = getCharsPerLine(asBluetoothCompactPrinter(printer));
   const lines = [
     center(shopName || printer.displayName || 'Printer Test', width),
     divider(width),
@@ -1079,6 +1098,42 @@ export async function printInvoiceDirect(
   }
   const bytes = buildReceiptEscPos(invoice, business, products, printer, { cashierName });
   return sendEscPosBytes(printer, bytes);
+}
+
+/**
+ * Prints the invoice over the target printer's connection (for example the
+ * P58D Bluetooth printer) while using another printer profile's design
+ * settings (font size, density, bold, 58mm receipt layout) so the paper output
+ * matches the POSIFLOW receipt design exactly.
+ */
+export async function printInvoiceWithDesign(
+  invoice: Invoice,
+  business: BusinessProfile,
+  products: Product[],
+  targetPrinter: PrinterProfile,
+  designPrinter: PrinterProfile,
+  cashierName?: string,
+): Promise<PrintResult> {
+  if (!targetPrinter.directPrintEnabled) {
+    const message =
+      'Direct thermal printing is disabled for this printer. Enable it in Hardware Settings first.';
+    addDeviceLog(targetPrinter.id, 'error', message);
+    return {
+      ok: false,
+      status: 'failed',
+      message,
+      transport: targetPrinter.connectionType,
+      bytes: 0,
+      at: Date.now(),
+    };
+  }
+  const design: PrinterProfile = {
+    ...designPrinter,
+    role: 'receipt',
+    connectionType: targetPrinter.connectionType,
+  };
+  const bytes = buildReceiptEscPos(invoice, business, products, design, { cashierName });
+  return sendEscPosBytes(targetPrinter, bytes);
 }
 
 export async function printTestPage(

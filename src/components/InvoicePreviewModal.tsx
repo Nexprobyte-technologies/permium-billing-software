@@ -23,6 +23,7 @@ import {
   isWebBluetoothSupported,
   printInvoiceDirect,
   printInvoiceToPrinters,
+  printInvoiceWithDesign,
   verifyPrinterConnection,
 } from '../lib/printer';
 import { addDeviceLog, useHardwareRuntime } from '../lib/hardwareRuntime';
@@ -65,6 +66,25 @@ export default function InvoicePreviewModal({
       runtime.printerStates[labelPrinter.id]?.status === 'connected'
     : false;
   const bluetoothState = labelPrinter ? runtime.printerStates[labelPrinter.id] : undefined;
+  const receiptBluetoothPrinter = useMemo(
+    () =>
+      defaultPrinter
+        ? {
+            ...defaultPrinter,
+            connectionType: 'web-bluetooth' as const,
+            directPrintEnabled: true,
+          }
+        : null,
+    [defaultPrinter],
+  );
+  const receiptBluetoothConnected = defaultPrinter
+    ? isBluetoothPrinterConnected(defaultPrinter.id) ||
+      (runtime.printerStates[defaultPrinter.id]?.status === 'connected' &&
+        runtime.printerStates[defaultPrinter.id]?.transport === 'web-bluetooth')
+    : false;
+  const receiptBluetoothState = defaultPrinter
+    ? runtime.printerStates[defaultPrinter.id]
+    : undefined;
   const defaultPaper: InvoicePrintMode =
     defaultPrinter && defaultPrinter.paperWidthMm <= 58
       ? 'Thermal58'
@@ -77,6 +97,7 @@ export default function InvoicePreviewModal({
   );
   const [printingBoth, setPrintingBoth] = useState(false);
   const [bluetoothBusy, setBluetoothBusy] = useState(false);
+  const [receiptBluetoothBusy, setReceiptBluetoothBusy] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState(invoice.phone || '');
   const [directStatus, setDirectStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -230,11 +251,13 @@ export default function InvoicePreviewModal({
         const detail = await verifyPrinterConnection(bluetoothPrinter);
         notify(`P58D Bluetooth connected: ${detail}`);
       }
-      const result = await printInvoiceDirect(
+      const receiptDesign = defaultPrinter || bluetoothPrinter;
+      const result = await printInvoiceWithDesign(
         invoice,
         business,
         products,
         bluetoothPrinter,
+        receiptDesign,
         cashierName,
       );
       const message = `P58D Bluetooth: ${formatPrintResult(result)}`;
@@ -247,6 +270,83 @@ export default function InvoicePreviewModal({
       notify(`P58D Bluetooth print failed: ${message}`);
     } finally {
       setBluetoothBusy(false);
+    }
+  };
+
+  const handleReceiptBluetoothConnect = async () => {
+    if (!receiptBluetoothPrinter || !defaultPrinter) {
+      notify(
+        'No enabled receipt printer is configured. Enable POSIFLOW 58mm Receipt Printer in Hardware / Devices first.',
+      );
+      return;
+    }
+    if (!isWebBluetoothSupported()) {
+      notify(
+        'Web Bluetooth is not available in this browser. Use Chrome or Edge on localhost/HTTPS, or pair the printer in Windows and use the browser print dialog.',
+      );
+      return;
+    }
+    setReceiptBluetoothBusy(true);
+    try {
+      const detail = await verifyPrinterConnection(receiptBluetoothPrinter);
+      notify(`${defaultPrinter.displayName} Bluetooth connected: ${detail}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Bluetooth connection failed.');
+    } finally {
+      setReceiptBluetoothBusy(false);
+    }
+  };
+
+  const handleReceiptBluetoothDisconnect = async () => {
+    if (!receiptBluetoothPrinter) return;
+    setReceiptBluetoothBusy(true);
+    try {
+      await disconnectPrinter(receiptBluetoothPrinter);
+      notify(`${defaultPrinter?.displayName || 'Receipt printer'} Bluetooth disconnected.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Bluetooth disconnect failed.');
+    } finally {
+      setReceiptBluetoothBusy(false);
+    }
+  };
+
+  const handleReceiptBluetoothPrint = async () => {
+    if (!receiptBluetoothPrinter || !defaultPrinter) {
+      notify(
+        'No enabled receipt printer is configured. Enable POSIFLOW 58mm Receipt Printer in Hardware / Devices first.',
+      );
+      return;
+    }
+    if (!isWebBluetoothSupported()) {
+      notify(
+        'Web Bluetooth is not available in this browser. Use Chrome or Edge on localhost/HTTPS, or pair the printer in Windows and use the browser print dialog.',
+      );
+      return;
+    }
+    setReceiptBluetoothBusy(true);
+    setDirectStatus(null);
+    try {
+      if (!isBluetoothPrinterConnected(defaultPrinter.id)) {
+        const detail = await verifyPrinterConnection(receiptBluetoothPrinter);
+        notify(`${defaultPrinter.displayName} Bluetooth connected: ${detail}`);
+      }
+      const result = await printInvoiceDirect(
+        invoice,
+        business,
+        products,
+        receiptBluetoothPrinter,
+        cashierName,
+      );
+      const message = `${defaultPrinter.displayName} Bluetooth: ${formatPrintResult(result)}`;
+      setDirectStatus({ ok: result.ok, message });
+      notify(`${invoice.no}: ${message}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Bluetooth print failed.';
+      addDeviceLog(defaultPrinter.id, 'error', message);
+      setDirectStatus({ ok: false, message });
+      notify(`Receipt Bluetooth print failed: ${message}`);
+    } finally {
+      setReceiptBluetoothBusy(false);
     }
   };
 
@@ -311,10 +411,14 @@ export default function InvoicePreviewModal({
   return (
     <>
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 p-4 flex items-start sm:items-center justify-center"
+      className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden bg-slate-950/70 p-3 sm:p-4"
       onClick={onClose}
     >
-      <div className="w-full max-w-[700px]" onClick={(e) => e.stopPropagation()}>
+      <div className="min-h-full flex items-start sm:items-center justify-center">
+      <div
+        className="w-full max-w-[700px] min-w-0"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="no-print flex flex-wrap items-center gap-2 mb-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-white">
             Print template
@@ -361,7 +465,7 @@ export default function InvoicePreviewModal({
             id="invoice-printer-select"
             value={selectedPrinter?.id || ''}
             onChange={(e) => setSelectedPrinterId(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-semibold"
+            className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-semibold"
           >
             {(defaultPrinter ? [defaultPrinter] : []).map((p) => (
               <option key={p.id} value={p.id}>
@@ -394,6 +498,59 @@ export default function InvoicePreviewModal({
           )}
         </div>
 
+        {defaultPrinter && (
+          <div className="no-print flex flex-wrap items-center gap-2 mb-3 p-3 rounded-xl bg-indigo-950/50 border border-indigo-700">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-200">
+              <Bluetooth size={13} />
+              {defaultPrinter.displayName} · Bluetooth
+            </span>
+            <span
+              className={`min-w-0 break-words text-[11px] ${
+                receiptBluetoothState?.status === 'error' ? 'text-rose-300' : 'text-indigo-200'
+              }`}
+            >
+              {receiptBluetoothConnected
+                ? `Bluetooth connected: ${receiptBluetoothState?.detail || 'GATT device connected.'}`
+                : receiptBluetoothState?.status === 'error'
+                  ? `Last error: ${receiptBluetoothState.detail}`
+                  : 'Bluetooth not connected. Use Chrome/Edge over localhost/HTTPS.'}
+            </span>
+            <button
+              type="button"
+              disabled={receiptBluetoothBusy}
+              onClick={handleReceiptBluetoothConnect}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+            >
+              <Bluetooth size={13} />
+              {receiptBluetoothBusy
+                ? 'Working...'
+                : receiptBluetoothConnected
+                  ? 'Reconnect'
+                  : 'Connect Bluetooth'}
+            </button>
+            {receiptBluetoothConnected && (
+              <button
+                type="button"
+                disabled={receiptBluetoothBusy}
+                onClick={handleReceiptBluetoothDisconnect}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 text-indigo-100 text-xs font-semibold disabled:opacity-50"
+              >
+                Disconnect
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={receiptBluetoothBusy || printingBoth}
+              onClick={handleReceiptBluetoothPrint}
+              title={`Print this invoice receipt to ${defaultPrinter.displayName} over Bluetooth`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold"
+            >
+              <Printer size={13} />
+              {receiptBluetoothBusy ? 'Working...' : 'Print Receipt (Bluetooth)'}
+            </button>
+          </div>
+        )}
+
         {labelPrinter && (
           <div className="no-print flex flex-wrap items-center gap-2 mb-3 p-3 rounded-xl bg-sky-950/50 border border-sky-700">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-200">
@@ -401,7 +558,7 @@ export default function InvoicePreviewModal({
               {labelPrinter.displayName}
             </span>
             <span
-              className={`text-[11px] ${
+              className={`min-w-0 break-words text-[11px] ${
                 bluetoothState?.status === 'error' ? 'text-rose-300' : 'text-sky-200'
               }`}
             >
@@ -528,6 +685,7 @@ export default function InvoicePreviewModal({
             <span>Close</span>
           </button>
         </div>
+      </div>
       </div>
     </div>
     {createPortal(

@@ -780,7 +780,9 @@ export default function HardwareView({
                     </div>
                   </>
                 )}
-                {printer.connectionType === 'web-bluetooth' && (
+                {(printer.connectionType === 'web-bluetooth' ||
+                  printer.role === 'receipt' ||
+                  printer.role === 'label') && (
                   <>
                     <div>
                       <label className={labelCls}>BLE device name prefix (optional)</label>
@@ -854,13 +856,15 @@ export default function HardwareView({
                 >
                   {state.detail}
                 </div>
-                {printer.connectionType === 'web-bluetooth' &&
+                {(printer.connectionType === 'web-bluetooth' || printer.role === 'receipt') &&
                   (!printer.bluetoothServiceUuid || !printer.bluetoothCharacteristicUuid) && (
                     <div className="text-amber-700 dark:text-amber-300 mt-1">
                       No BLE UUIDs configured — ShopiQ will try to auto-discover a writable GATT
-                      characteristic on the selected device. If your P58D uses Classic SPP/COM
-                      Bluetooth, browsers cannot connect directly; pair it in Windows and use the
-                      Windows dialog or driver + bridge.
+                      characteristic on the selected device. In the Invoice Preview, use
+                      &quot;Connect Bluetooth&quot; / &quot;Print Receipt (Bluetooth)&quot; to print
+                      the POSIFLOW receipt over BLE alongside its normal connection. If the printer
+                      uses Classic SPP/COM Bluetooth, browsers cannot connect directly; pair it in
+                      Windows and use the Windows dialog or driver + bridge.
                     </div>
                   )}
               </div>
